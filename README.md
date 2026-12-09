@@ -116,9 +116,11 @@ Drag the empty header space to move the window.
   stay in their lists. See [My Desk and agent arrangements](docs/my-desk.md).
   Drag a desk task onto the timeline to schedule in 15-minute increments, then choose its
   duration. Use the dial's × to clear the scheduled time.
-- **Click the title** to switch between Tasks, My desk and Completed, or to change where the list
-  is kept.
-- **Show sidebar**, in the title menu or Settings, expands a narrow window to show My Desk,
+- **Menus** switch between My Desk, Today, Upcoming, All and Completed, change where the list is
+  kept, and open Settings and help: the menu bar on a Mac, or the ☰ button on Windows and Linux,
+  where the header is the window's title bar. **Edit › All Commands** lists every action in one
+  searchable place.
+- **The sidebar button** beside the title (also View › Show Sidebar, or Settings) expands a narrow window to show My Desk,
   Today, Upcoming, All, Completed, and your Lists & Chats, including Personal tasks. Drag the
   divider to resize it. Drag list names to reorder them; the five main views stay fixed.
   Right-click a list to rename it, change its icon, archive it, or delete it. Empty lists stay

@@ -8,6 +8,7 @@ mod questions;
 mod desk;
 mod launch;
 mod mcp;
+mod menu;
 mod notify;
 mod trayicon;
 mod updates;

@@ -37,7 +37,7 @@ module.exports = async (browser, installMock, url, errors) => {
     await page.evaluate(()=>testState.failSave=false);await dragTask(1,2,false);
     await page.waitForFunction(()=>testState.tasks[0].id===1);
     assert.equal(await row(2).locator('.desk-membership').count(),1);assert.equal(await row(1).locator('.desk-membership').count(),0);
-    await page.mouse.move(0,0);await page.locator('#view').focus();
+    await page.mouse.move(0,0);await page.locator('#sidebar-button').focus();
     assert.equal(await row(2).locator('.row-hover-controls').evaluate(el=>getComputedStyle(el).opacity),'0');
     assert.deepEqual(await row(2).locator('.row-hover-controls').evaluate(el=>[...el.children].map(n=>n.classList.contains('desk-membership')?'lamp':'details')),['lamp','details']);
     const timeX=await row(2).locator('.time').evaluate(el=>el.getBoundingClientRect().x);
@@ -48,7 +48,7 @@ module.exports = async (browser, installMock, url, errors) => {
     for (const width of [280, 360, 460, 1000]) {
       await page.setViewportSize({width, height:760});
       await page.waitForFunction(shown=>document.querySelector('#sidebar').hidden===!shown,width>=720);
-      await page.mouse.move(0,0);await page.locator('#view').focus();
+      await page.mouse.move(0,0);await page.locator('#sidebar-button').focus();
       const controls=row(2).locator('.row-hover-controls');
       assert.equal(await controls.evaluate(el=>getComputedStyle(el).opacity),'0');
       const before=await line(2).boundingBox(), titleBefore=await row(2).locator('.title').boundingBox();
@@ -61,7 +61,7 @@ module.exports = async (browser, installMock, url, errors) => {
       await page.mouse.move(0,0);await line(2).focus();
       assert.equal(await controls.evaluate(el=>getComputedStyle(el).opacity),'1');
       assert.equal(await row(2).locator('.src .chat').innerText(),'Studio');
-      assert.equal(await row(2).locator('.time').innerText(),'1d');
+      assert.equal(await row(2).locator('.time').textContent(),'1d');
       assert.equal(await row(2).locator('.row-property').count(),0);
       const geometry=await line(2).evaluate(el=>{const box=s=>el.querySelector(s).getBoundingClientRect();return {check:box('.check').top,title:box('.title').top,titleBottom:box('.title').bottom,status:box('.row-status').top,source:box('.sub').top};});
       assert.ok(Math.abs(geometry.check-geometry.title)<=1);
@@ -129,10 +129,10 @@ module.exports = async (browser, installMock, url, errors) => {
     await page.locator('#primary-nav button').filter({hasText:'My Desk'}).click();await page.getByText('Building your day…',{exact:true}).waitFor();
     assert.equal(await page.locator('#open .desk-membership').count(),0);
     assert.equal(await page.locator('#desk-guide-invite, #desk-help').count(),0);
-    await page.locator('#view').click();await page.locator('#basics-open').click();
+    await page.evaluate(()=>testState.menu('basics'));
     assert.equal(await page.evaluate(()=>testState.calls.some(c=>c.cmd==='open_basics')),true);
     const basics=await context.newPage();await basics.goto(new URL('basics.html',url).href);
-    assert.deepEqual(await basics.locator('h2').allTextContents(),['My Desk is for today','Ask your agent','Lists keep related work together','Inside a task row']);
+    assert.deepEqual(await basics.locator('h2').allTextContents(),['My Desk is for today','Ask your agent','Lists keep related work together','Inside a task row','Menus and the sidebar']);
     await basics.getByRole('button',{name:'Done',exact:true}).click();
     assert.equal(await basics.evaluate(()=>testState.calls.some(c=>c.cmd==='close_basics')),true);
     assert.equal(await basics.evaluate(()=>testState.calls.some(c=>['edit_task','edit_desk_time','review_desk'].includes(c.cmd))),false);await basics.close();

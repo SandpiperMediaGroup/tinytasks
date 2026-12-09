@@ -69,7 +69,9 @@ function saveLayout() {
 }
 useViewLayout();
 const noteId = Number(new URLSearchParams(location.search).get("task")) || null;
-if (noteId == null && /Mac/.test(navigator.platform)) document.body.classList.add("mac-titlebar");
+// macOS keeps its traffic lights in the header and its menus in the menu bar. Windows and Linux
+// have no system title bar: the header is the title bar, with a menu button and window buttons.
+if (noteId == null) document.body.classList.add(/Mac/.test(navigator.platform) ? "mac-titlebar" : "own-titlebar");
 if (noteId != null) {
   document.body.classList.add("sticky-note");
   $("note-handle").hidden = false;
@@ -649,10 +651,6 @@ function render() {
   $("heading-icon").replaceChildren(...(selectedChat != null ? [listIcon(selectedChat)] : []));
   input.placeholder = view === "desk" ? "Add to your desk" : "Add a task";
   $("add").title = "Add a task";
-  for (const b of viewMenu.querySelectorAll("[data-view]")) {
-    b.setAttribute("aria-checked", selectedChat == null && b.dataset.view === view);
-    b.querySelector(".n").textContent = tasksForView(b.dataset.view).length || "";
-  }
   for (const [id, value, label, name] of [["group-field", groupBy, groupLabels[groupBy], "Grouping"], ["order-field", orderBy, orderBy === "completed" ? "Completed" : orderLabels[orderBy], "Ordering"]]) {
     const button = $(id);
     button.dataset.value = value;
@@ -683,7 +681,9 @@ function renderSidebar() {
   $("sidebar").hidden = !sidebarVisible || !sidebarWidth.matches || noteId != null;
   $("sidebar-resizer").hidden = $("sidebar").hidden;
   $("sidebar-resizer").setAttribute("aria-valuenow", Math.round($("sidebar").getBoundingClientRect().width || sidebarPixels));
-  $("sidebar-toggle").setAttribute("aria-checked", sidebarVisible);
+  const sidebarLabel = sidebarVisible ? "Hide sidebar" : "Show sidebar";
+  $("sidebar-button").title = sidebarLabel; $("sidebar-button").setAttribute("aria-label", sidebarLabel);
+  syncMenu();
   const navButton = (label, count, active, action) => {
     const button = document.createElement("button");
     button.append(Object.assign(document.createElement("span"), { className: "nav-label", textContent: label }), Object.assign(document.createElement("span"), { className: "n", textContent: count || "" }));
@@ -723,7 +723,7 @@ sidebarWidth.addEventListener("change", () => {
   renderSidebar();
   if (!sidebarWidth.matches) {
     closeFloating();
-    if (hadSidebarFocus) $("view").focus();
+    if (hadSidebarFocus) $("sidebar-button").focus();
   }
 });
 async function selectView(name, chat = null) {
@@ -732,15 +732,17 @@ async function selectView(name, chat = null) {
   expanded.clear();
   view = name; selectedChat = chat;
   store.set("view", view); store.set("selectedList", JSON.stringify(chat));
-  useViewLayout(); setViewMenu(false); closeFloating(); render();
+  useViewLayout(); closeFloating(); render();
   $("main").scrollTop = 0;
 }
-$("sidebar-toggle").onclick = async () => {
+// One plain sidebar button in the header (and View › Show Sidebar) shows or hides the sidebar.
+async function toggleSidebar() {
   sidebarVisible = !sidebarVisible;
   store.set("sidebar", sidebarVisible ? "1" : "0");
-  setViewMenu(false); renderSidebar();
+  closeFloating(); renderSidebar();
   if (sidebarVisible) await expandForSidebar();
-};
+}
+$("sidebar-button").onclick = toggleSidebar;
 async function expandForSidebar() {
   if (noteId != null || sidebarWidth.matches) return;
   try { await invoke("ensure_sidebar_visible"); }
@@ -807,7 +809,7 @@ resizer.onpointerdown = e => {
   document.addEventListener("pointermove", move); document.addEventListener("pointerup", end); document.addEventListener("pointercancel", end); document.addEventListener("keydown", cancel);
 };
 
-function focusList(name) { ([...$("list-nav").children].find(el => el.dataset.chat === name)?.querySelector("button:not(.list-icon)") || $("view")).focus(); }
+function focusList(name) { ([...$("list-nav").children].find(el => el.dataset.chat === name)?.querySelector("button:not(.list-icon)") || $("sidebar-button")).focus(); }
 function saveListOrder(names) { listOrder = names; store.set("listOrder", JSON.stringify(names)); renderSidebar(); }
 function reorderChat(name, direction) {
   const names = orderedChats(), index = names.indexOf(name), destination = index + direction;
@@ -888,7 +890,7 @@ async function manageList(action, name, newName = null) {
   store.set("listIcons", JSON.stringify(listIcons)); store.set("listOrder", JSON.stringify(listOrder)); store.set("selectedList", JSON.stringify(selectedChat));
   chatNames = await invoke("list_chats");
   update(await invoke("list"));
-  $("notice").hidden = true;
+  notice("");
 }
 function openListDialog(action, name) {
   closeFloating(); listDialogAction = action; listDialogName = name;
@@ -916,7 +918,7 @@ $("sidebar-menu").onclick = async e => {
       const result = await invoke("archive_empty_lists");
       for (const name of result.archived_names) { delete listIcons[name]; listOrder = listOrder.filter(n => n !== name); if (selectedChat === name) { selectedChat = null; view = "all"; useViewLayout(); } }
       store.set("listIcons", JSON.stringify(listIcons)); store.set("listOrder", JSON.stringify(listOrder)); store.set("selectedList", JSON.stringify(selectedChat)); store.set("view", view);
-      await refresh(); $("notice").hidden = true;
+      await refresh(); notice("");
       $("lists-menu").focus({ preventScroll: true });
     } catch (e) { notice(`Couldn't archive empty lists: ${e}`); }
     return;
@@ -926,7 +928,7 @@ $("sidebar-menu").onclick = async e => {
     const anchor = [...$("list-nav").children].find(el => el.dataset.chat === name)?.querySelector(".list-icon");
     if (anchor) openListIconMenu(name, anchor);
   } else if (action === "rename" || action === "delete") openListDialog(action, name);
-  else if (action === "archive") { try { await manageList(action, name); $("view").focus(); } catch (err) { notice(`Couldn't archive list: ${err}`); } }
+  else if (action === "archive") { try { await manageList(action, name); $("sidebar-button").focus(); } catch (err) { notice(`Couldn't archive list: ${err}`); } }
 };
 $("lists-menu").onclick = e => { e.stopPropagation(); openSidebarMenu(null, $("lists-menu")); };
 $("lists-menu").onkeydown = e => { if (e.key === "ContextMenu" || e.shiftKey && e.key === "F10") { e.preventDefault(); openSidebarMenu(null, $("lists-menu")); } };
@@ -1073,7 +1075,7 @@ async function startEdit(li, t, field) {
       let list = await invoke("edit_task", { id: t.id, [field]: value });
       if (noteId != null) list = await invoke("list_note", { id: noteId });
       editingId = null;
-      $("notice").hidden = true;
+      notice("");
       update(list);
       return true;
     } catch (e) {
@@ -1144,7 +1146,7 @@ async function act(cmd, args) {
   try {
     const list = await invoke(cmd, args);
     if (noteId == null) await desk.load();
-    $("notice").hidden = true;
+    notice("");
     update(noteId != null ? await invoke("list_note", { id: noteId }) : list);
   } catch (e) {
     notice(String(e));
@@ -1192,7 +1194,7 @@ function saveNewTask() {
   savingNew = (async () => {
     try {
       const list = await invoke("add_task", { title, mydesk: view === "desk", chat: selectedChat || null, due: view === "today" ? daysFrom(0) : view === "upcoming" ? daysFrom(1) : null });
-      input.value = ""; fitEntry(input); $("notice").hidden = true;
+      input.value = ""; fitEntry(input); notice("");
       if (view === "desk") await refresh(); else update(list);
       return true;
     } catch (err) { notice(`Couldn't save: ${err}`); input.focus(); return false; }
@@ -1218,33 +1220,180 @@ input.onblur = async () => {
 };
 
 // ---- header tools ----
-// ---- the view menu (the header): what to show, and where the list lives ----
-const viewMenu = $("view-menu");
-viewMenu.querySelector('[data-view="desk"]').prepend(symbolIcon("desk"));
-const setViewMenu = (open) => {
-  viewMenu.hidden = !open;
-  $("view").setAttribute("aria-expanded", open);
-};
-$("view").onclick = async (e) => {
-  e.stopPropagation();
+// ---- menus: the macOS menu bar, or the header's ☰ on Windows and Linux ----
+// Native menu items arrive as a "menu" event carrying the item's id; All commands runs the same ids.
+const VIEW_IDS = ["desk", "today", "upcoming", "all", "done"];
+const VIEW_LABELS = { desk: "My Desk", today: "Today", upcoming: "Upcoming", all: "All", done: "Completed" };
+let menuFolder = "";
+function syncMenu() {
+  if (noteId != null) return;
+  invoke("sync_menu", { view: selectedChat == null ? view : "", sidebar: sidebarVisible, folder: menuFolder }).catch(() => {});
+}
+async function refreshLocation() {
+  try { menuFolder = (await invoke("location")).short || ""; } catch { menuFolder = ""; }
+  syncMenu();
+}
+async function openGroupMenu() {
+  closeFloating(); setDisplayMenu(false);
+  if (menu.hidden) setMenu(true);
+}
+async function openDisplayMenu() {
+  closeFloating(); setMenu(false);
+  if (displayMenu.hidden) setDisplayMenu(true);
+}
+let lastMenu = { id: "", at: 0 };
+function runMenu(id) {
+  // A native menu item and its key can both fire; run each choice once.
+  const now = Date.now();
+  if (lastMenu.id === id && now - lastMenu.at < 250) return;
+  lastMenu = { id, at: now };
+  if (noteId != null) return;
+  if (id.startsWith("view:") && VIEW_IDS.includes(id.slice(5))) return selectView(id.slice(5));
+  switch (id) {
+    case "new-task": return $("add").click();
+    case "toggle-sidebar": return toggleSidebar();
+    case "grouping": return openGroupMenu();
+    case "display": return openDisplayMenu();
+    case "new-list": if (!sidebarVisible) toggleSidebar(); return startNewList();
+    case "change-folder": return pickFolder();
+    case "open-file": return openTaskFile();
+    case "commands": return openCommands();
+    case "settings": return openSettings();
+    case "about": return openSettings("about");
+    case "updates": return openSettings("updates");
+    case "agents": return openSettings("mcp-settings");
+    case "shortcuts": return openSettings("shortcuts");
+    case "basics": return openBasics();
+    case "github": return invoke("open_about_link", { destination: "source" }).catch(err => notice(String(err)));
+    case "quit": return quitApp();
+  }
+}
+if (noteId == null) {
+  listen("menu", e => runMenu(String(e.payload)));
+  refreshLocation();
+}
+async function quitApp() {
+  await flushEdits();
+  invoke("quit_app").catch(err => notice(String(err)));
+}
+// Quitting (tray, menu, ⌘Q) waits a moment so whatever was just typed is saved first.
+async function flushEdits() {
+  try {
+    if (editingId != null) await finishEditing?.(true);
+    if (!form.hidden && input.value.trim()) await saveNewTask();
+  } catch {}
+}
+listen("flush-before-quit", flushEdits);
+
+// ---- Windows and Linux: the header is the title bar ----
+// No system frame or menu row: the menu opens from ☰, and the window buttons sit at the right.
+if (document.body.classList.contains("own-titlebar")) {
+  const win = window.__TAURI__.window?.getCurrentWindow?.();
+  $("app-menu").hidden = false;
+  $("win-controls").hidden = false;
+  $("app-menu").onclick = e => {
+    e.stopPropagation();
+    const r = $("app-menu").getBoundingClientRect();
+    setMenu(false); setDisplayMenu(false); closeFloating();
+    invoke("show_app_menu", { x: r.left, y: r.bottom + 2 }).catch(() => {});
+  };
+  $("win-min").onclick = () => win?.minimize();
+  $("win-max").onclick = () => win?.toggleMaximize();
+  $("win-close").onclick = () => win?.close();
+  const syncMax = async () => {
+    const on = !!(await win?.isMaximized?.().catch(() => false));
+    document.body.classList.toggle("maximized", on);
+    $("win-max").setAttribute("aria-label", on ? "Restore" : "Maximize"); $("win-max").title = on ? "Restore" : "Maximize";
+  };
+  win?.onResized?.(syncMax); syncMax();
+}
+
+// ---- All commands: every menu action in one searchable list ----
+function commandList() {
+  const all = [
+    ["new-task", "New task"],
+    ["new-list", "New list"],
+    ...VIEW_IDS.map(id => [`view:${id}`, `Go to ${VIEW_LABELS[id]}`]),
+    ["toggle-sidebar", sidebarVisible ? "Hide sidebar" : "Show sidebar"],
+    ["grouping", "Grouping and ordering"],
+    ["display", "Display properties"],
+    ["change-folder", "Change task folder"],
+    ["open-file", "Open tasks.md"],
+    ["settings", "Settings"],
+    ["agents", "Connect your agents"],
+    ["basics", "TinyTasks basics"],
+    ["updates", "Check for updates"],
+  ];
+  return all.map(([id, label]) => ({ id, label }));
+}
+let commandIndex = 0, commandItems = [], commandReturn = null;
+function drawCommands() {
+  const words = $("commands-input").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  commandItems = commandList().filter(c => words.every(w => c.label.toLowerCase().includes(w)));
+  commandIndex = Math.min(commandIndex, Math.max(0, commandItems.length - 1));
+  const list = $("commands-list");
+  if (!commandItems.length) {
+    list.replaceChildren(Object.assign(document.createElement("div"), { className: "hint", textContent: "No matching commands" }));
+    $("commands-input").removeAttribute("aria-activedescendant");
+    return;
+  }
+  list.replaceChildren(...commandItems.map((c, i) => {
+    const b = Object.assign(document.createElement("button"), { id: `command-${i}`, textContent: c.label, tabIndex: -1 });
+    b.setAttribute("role", "option"); b.setAttribute("aria-selected", i === commandIndex);
+    b.onmousedown = e => e.preventDefault();
+    b.onclick = () => runCommand(commandItems[i]);
+    return b;
+  }));
+  $("commands-input").setAttribute("aria-activedescendant", `command-${commandIndex}`);
+  list.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
+}
+function openCommands() {
   setMenu(false); setDisplayMenu(false); closeFloating();
-  if (!viewMenu.hidden) return setViewMenu(false);
-  const loc = await invoke("location");
-  $("where").textContent = loc.short;
-  $("where").title = loc.folder;
-  setViewMenu(true);
-};
-viewMenu.onclick = (e) => {
-  const b = e.target.closest("[data-view]");
-  if (!b) return;
-  selectView(b.dataset.view);
-};
+  commandReturn = document.activeElement;
+  $("commands").hidden = false;
+  $("commands-input").value = "";
+  commandIndex = 0;
+  drawCommands();
+  $("commands-input").focus();
+}
+function closeCommands(restore = true) {
+  if ($("commands").hidden) return;
+  $("commands").hidden = true;
+  if (restore && commandReturn?.isConnected && commandReturn !== document.body) commandReturn.focus({ preventScroll: true });
+  else $("commands-input").blur();
+}
+function runCommand(c) {
+  if (!c) return;
+  closeCommands(false);
+  lastMenu = { id: "", at: 0 };
+  runMenu(c.id);
+}
+$("commands-input").addEventListener("input", () => { commandIndex = 0; drawCommands(); });
+$("commands-input").addEventListener("keydown", e => {
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); commandIndex = Math.max(0, Math.min(commandItems.length - 1, commandIndex + (e.key === "ArrowDown" ? 1 : -1))); drawCommands(); }
+  else if (e.key === "Enter") { e.preventDefault(); runCommand(commandItems[commandIndex]); }
+  else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeCommands(); }
+});
+$("commands").addEventListener("mousedown", e => { if (e.target === $("commands")) closeCommands(); });
+
+// A small toast at the bottom of the window: nothing in the layout moves, it fades after a few
+// seconds (longer for longer text), stays while the pointer is on it, and closes on click.
 let noticeTimer;
 function notice(text) {
-  $("notice").textContent = text;
-  $("notice").hidden = false;
+  const n = $("notice");
   clearTimeout(noticeTimer);
-  noticeTimer = setTimeout(() => ($("notice").hidden = true), 6000);
+  if (!text) { n.classList.remove("show"); n.hidden = true; return; }
+  n.textContent = text;
+  n.hidden = false;
+  requestAnimationFrame(() => { if (!n.hidden) n.classList.add("show"); });
+  const hide = () => {
+    n.classList.remove("show");
+    noticeTimer = setTimeout(() => { if (!n.classList.contains("show")) n.hidden = true; }, 200);
+  };
+  noticeTimer = setTimeout(hide, Math.min(9000, 3000 + text.length * 40));
+  n.onmouseenter = () => clearTimeout(noticeTimer);
+  n.onmouseleave = () => { noticeTimer = setTimeout(hide, 2000); };
+  n.onclick = hide;
 }
 async function closeNote() {
   if (editingId != null && !await finishEditing?.(true)) return;
@@ -1257,21 +1406,20 @@ $("note-handle").onmousedown = (e) => {
   invoke("drag_note").catch(e => notice(String(e)));
 };
 async function pickFolder() {
-  setViewMenu(false);
+  closeFloating();
   try {
     const msg = await invoke("pick_folder");
     if (msg) notice(msg);
   } catch (e) {
     notice(String(e));
   }
-  refresh();
+  refresh(); refreshLocation();
 }
-$("change-folder").onclick = pickFolder;
 document.querySelector("#problem .pick-folder").onclick = pickFolder;
-$("open-file").onclick = () => {
-  setViewMenu(false);
+function openTaskFile() {
+  closeFloating();
   invoke("open_file").catch((e) => notice(String(e)));
-};
+}
 const displayMenu = $("display-menu");
 function setDisplayMenu(open) {
   displayMenu.hidden = !open;
@@ -1279,7 +1427,7 @@ function setDisplayMenu(open) {
 }
 $("display").onclick = (e) => {
   e.stopPropagation();
-  setMenu(false); setViewMenu(false); closeFloating();
+  setMenu(false); closeFloating();
   setDisplayMenu(displayMenu.hidden);
 };
 displayMenu.onclick = (e) => {
@@ -1351,7 +1499,7 @@ const setMenu = (open) => {
   if (open) menu.style.top = `${$("group").getBoundingClientRect().bottom + 5}px`;
   $("group").setAttribute("aria-expanded", open);
 };
-$("group").onclick = (e) => { e.stopPropagation(); setViewMenu(false); setDisplayMenu(false); closeFloating(); setMenu(menu.hidden); };
+$("group").onclick = (e) => { e.stopPropagation(); setDisplayMenu(false); closeFloating(); setMenu(menu.hidden); };
 for (const id of ["group-field", "order-field"]) {
   const button = $(id);
   button.onclick = (e) => { e.stopPropagation(); openLayoutOptions(button); };
@@ -1374,7 +1522,7 @@ function focusTask(id) {
   });
   // A moved/deleted task is gone from this list. Restore focus nearby without
   // scrolling the viewport back to the first row (or to a newly sorted row).
-  (document.querySelector(`.task[data-task-id="${id}"] > .line`) || visible || $("view")).focus({ preventScroll: true });
+  (document.querySelector(`.task[data-task-id="${id}"] > .line`) || visible || $("add")).focus({ preventScroll: true });
 }
 function closeTaskMenu(focus = false) {
   const id = taskMenuId;
@@ -1389,7 +1537,7 @@ async function openTaskMenu(id, point = null) {
   const task = tasks.find(t => t.id === id);
   const anchor = document.querySelector(`.task[data-task-id="${id}"] > .line .more`);
   if (!task || !anchor) return;
-  setMenu(false); setViewMenu(false); setDisplayMenu(false);
+  setMenu(false); setDisplayMenu(false);
   const set = (action, label, hidden = false) => {
     const b = taskMenu.querySelector(`[data-action="${action}"]`);
     b.hidden = hidden;
@@ -1457,17 +1605,17 @@ function menuKeys(e, popup) {
 taskMenu.onkeydown = e => menuKeys(e, taskMenu);
 
 // ---- settings ----
-async function openSettings() {
+// Settings can open at a section: the menus' About, Check for Updates and agent items use it.
+async function openSettings(section = null) {
   if (noteId != null) return;
-  setMenu(false); setViewMenu(false); setDisplayMenu(false); closeFloating();
-  try { await invoke("open_settings"); }
+  setMenu(false); setDisplayMenu(false); closeFloating();
+  try { await invoke("open_settings", section ? { section } : {}); }
   catch (err) { notice(String(err)); }
 }
-$("settings-open").onclick = openSettings;
-$("basics-open").onclick = async () => {
-  setViewMenu(false); closeFloating();
+async function openBasics() {
+  closeFloating();
   try { await invoke("open_basics"); } catch (e) { notice(String(e)); }
-};
+}
 document.addEventListener("keydown", e => {
   if ((e.metaKey || e.ctrlKey) && e.key === "," && noteId == null) { e.preventDefault(); openSettings(); }
 });
@@ -1571,7 +1719,7 @@ async function openListMenu(task, anchor) {
       e.stopPropagation();
       try {
         const list = await invoke("edit_task", { id: parent.id, chat: name });
-        closeFloating(); $("notice").hidden = true;
+        closeFloating(); notice("");
         update(noteId != null ? await invoke("list_note", { id: noteId }) : list);
         focusTask(task.id);
       } catch (err) { notice(`Couldn't move task: ${err}`); }
@@ -1614,7 +1762,7 @@ $("attribute-menu").onsubmit = async e => {
     }
     const list = await invoke("edit_task", { id: attributeTask.id, chat: field.value.trim() });
     const id = actionReturnId;
-    closeFloating(); $("notice").hidden = true; update(noteId != null ? await invoke("list_note", { id: noteId }) : list);
+    closeFloating(); notice(""); update(noteId != null ? await invoke("list_note", { id: noteId }) : list);
     if (id != null) focusTask(id);
   } catch (err) { notice(`Couldn't save: ${err}`); field.focus(); }
   finally { field.readOnly = false; }
@@ -1694,7 +1842,6 @@ document.addEventListener("click", (e) => {
   if (!layoutOptions.hidden && !layoutOptions.contains(e.target) && !layoutOwner?.contains(e.target)) closeLayoutOptions();
   if (!displayMenu.hidden && !displayMenu.contains(e.target)) setDisplayMenu(false);
   if (!menu.hidden && !menu.contains(e.target)) setMenu(false);
-  if (!viewMenu.hidden && !viewMenu.contains(e.target)) setViewMenu(false);
   if (!prioMenu.hidden && !prioMenu.contains(e.target)) prioMenu.hidden = true;
   if (!dueMenu.hidden && !dueMenu.contains(e.target)) dueMenu.hidden = true;
   if (!$("attribute-menu").hidden && !$("attribute-menu").contains(e.target)) $("attribute-menu").hidden = true;
@@ -1706,7 +1853,7 @@ document.addEventListener("click", (e) => {
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     const id = actionReturnId;
-    setDisplayMenu(false); setMenu(false); setViewMenu(false); closeFloating();
+    setDisplayMenu(false); setMenu(false); closeFloating();
     if (id != null) { e.preventDefault(); focusTask(id); }
   }
 });

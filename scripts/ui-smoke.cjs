@@ -27,7 +27,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
       window.testState = { tasks, chats: ['Billing launch', 'Later'], archives: [], calls: [], failSave: false, failUpdate: false, failLists: false,
         desk, failDesk: false,
         update: { current_version: '0.1.0', latest_version: '0.1.0', update_available: false },
-        emit: () => listeners['tasks-changed']?.(), emitUpdate: () => listeners['updates-changed']?.({ payload: structuredClone(testState.update) }) };
+        emit: () => listeners['tasks-changed']?.(), menu: id => listeners['menu']?.({ payload: id }), emitUpdate: () => listeners['updates-changed']?.({ payload: structuredClone(testState.update) }) };
       Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async text => { window.testClipboard = text; } } });
       window.__TAURI__ = {
         event: { listen: async (event, callback) => { listeners[event] = callback; } },
@@ -153,6 +153,10 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     const url = pathToFileURL(path.resolve(__dirname, '../ui/index.html')).href;
+    if (process.env.HANDOFF_INTERACTIONS_ONLY) {
+      await require('./handoff-interactions.cjs')(browser, installMock, url, errors);
+      assert.deepEqual(errors, []); return;
+    }
     if (process.env.USABILITY_INTERACTIONS_ONLY) {
       await require('./usability-interactions.cjs')(browser, installMock, url, errors);
       assert.deepEqual(errors, []); return;
@@ -450,9 +454,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
       testState.tasks.find(t => t.id === 4).mydesk = true;
       testState.emit();
     }, fixture);
-    await desk.locator('#view').click();
-    assert.equal(await desk.locator('[data-view="desk"] .n').innerText(), '2');
-    await desk.locator('[data-view="desk"]').click();
+    await desk.evaluate(() => testState.menu('view:desk'));
     const deskChild = desk.locator('#open > section > ul > .task[data-task-id="4"]');
     assert.equal(await desk.locator('.task[data-task-id="1"], .task[data-task-id="3"], .task[data-task-id="5"]').count(), 0);
     assert.equal(await desk.locator('#count').innerText(), '2');
@@ -597,12 +599,10 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     await layout.locator('header').click({ position: { x: 2, y: 2 } });
     assert.equal(await layout.locator('#layout-options').isVisible(), false);
     assert.equal(await layout.locator('#group-menu').isVisible(), false);
-    await layout.locator('#view').click();
-    await layout.locator('[data-view="desk"]').click();
+    await layout.evaluate(() => testState.menu('view:desk'));
     assert.equal(await layout.locator('#group').isVisible(), false);
     assert.equal(await layout.locator('.group-head').count(), 0);
-    await layout.locator('#view').click();
-    await layout.locator('[data-view="done"]').click();
+    await layout.evaluate(() => testState.menu('view:done'));
     assert.equal(await layout.locator('#group-field').getAttribute('data-value'), 'none');
     assert.equal(await layout.locator('#order-field').getAttribute('data-value'), 'completed');
     assert.deepEqual(await roots(), [16, 15]);
@@ -614,8 +614,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     assert.deepEqual(await roots(), [15, 16]);
     await chooseLayout('#group-field', 'chat');
     assert.equal(await layout.locator('.group-head').count(), 1);
-    await layout.locator('#view').click();
-    await layout.locator('[data-view="all"]').click();
+    await layout.evaluate(() => testState.menu('view:all'));
     assert.equal(await layout.locator('#group-field').getAttribute('data-value'), 'chat');
     assert.equal(await layout.locator('#order-field').getAttribute('data-value'), 'name');
     assert.equal(await layout.locator('#group-direction').getAttribute('data-descending'), 'true');
@@ -643,8 +642,8 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     if (await actions.locator('body').evaluate(el => el.classList.contains('mac-titlebar'))) {
       const controls = await actions.locator('header').evaluate(el => ({
         height:el.getBoundingClientRect().height,
-        left:document.getElementById('view').getBoundingClientRect().left,
-        viewRight:document.getElementById('view').getBoundingClientRect().right,
+        left:document.getElementById('view-title').getBoundingClientRect().left,
+        viewRight:document.getElementById('heading').getBoundingClientRect().right,
         toolsLeft:el.querySelector('.tools').getBoundingClientRect().left,
         right:el.querySelector('.tools').getBoundingClientRect().right,
       }));
@@ -662,7 +661,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     await windowsPage.locator('.task').first().waitFor();
     assert.equal(await windowsPage.locator('body').evaluate(el => el.classList.contains('mac-titlebar')), false);
     const headerGeometry = () => windowsPage.evaluate(() => {
-      const heading = document.getElementById('heading'), view = document.getElementById('view');
+      const heading = document.getElementById('heading'), view = document.getElementById('count');
       const tools = document.querySelector('header .tools').getBoundingClientRect();
       return { titleWidth: heading.clientWidth, titleFullWidth: heading.scrollWidth,
         viewRight: view.getBoundingClientRect().right, toolsLeft: tools.left, toolsRight: tools.right, viewport: innerWidth };
@@ -670,15 +669,19 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     for (const width of [280, 360, 720, 1120]) {
       await windowsPage.setViewportSize({ width, height: 620 });
       for (const view of ['all', 'desk', 'today', 'upcoming', 'done']) {
-        await windowsPage.locator('#view').click();
-        await windowsPage.locator(`#view-menu [data-view="${view}"]`).click();
+        await windowsPage.evaluate(view => testState.menu(`view:${view}`), view);
         const geometry = await headerGeometry();
-        assert.ok(geometry.titleWidth >= geometry.titleFullWidth, `Windows ${view} title is truncated at ${width}px`);
+        // The header is the title bar here, with window buttons; at the 280px minimum a long
+        // view name may end in an ellipsis, but nothing overlaps.
+        if (width >= 360) assert.ok(geometry.titleWidth >= geometry.titleFullWidth, `Windows ${view} title is truncated at ${width}px`);
         assert.ok(geometry.viewRight <= geometry.toolsLeft && geometry.toolsRight <= width, `Windows header controls overlap at ${width}px`);
       }
     }
-    await windowsPage.locator('#view').click();
-    await windowsPage.locator('#sidebar-toggle').click();
+    assert.equal(await windowsPage.locator('#win-controls').isVisible(), true);
+    assert.equal(await windowsPage.locator('#app-menu').isVisible(), true);
+    await windowsPage.locator('#app-menu').click();
+    assert.equal(await windowsPage.evaluate(() => testState.calls.some(c => c.cmd === 'show_app_menu')), true);
+    await windowsPage.locator('#sidebar-button').click();
     await windowsPage.locator('#add-list').click();
     await windowsPage.locator('#new-list-name').fill('Website refresh and launch planning');
     await windowsPage.locator('#new-list-name').press('Enter');
@@ -686,7 +689,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
       await windowsPage.setViewportSize({ width, height: 620 });
       const geometry = await headerGeometry();
       assert.ok(geometry.viewRight <= geometry.toolsLeft && geometry.toolsRight <= width);
-      if (width === 360) assert.ok(geometry.titleWidth >= 140, 'Windows list titles should use the available toolbar width');
+      if (width === 360) assert.ok(geometry.toolsLeft - geometry.viewRight <= 8, 'Windows list titles should use the available title-bar width');
       if (width >= 720) assert.equal(geometry.titleWidth, geometry.titleFullWidth, 'A wide Windows window should show the whole list title');
     }
     await windowsContext.close();
@@ -861,6 +864,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     assert.equal(await appearance.locator('html').getAttribute('data-theme'), 'parchment');
     assert.equal(await appearance.locator('html').getAttribute('data-appearance'), 'auto');
     assert.equal(await appearance.evaluate(() => testState.calls.some(c => ['edit_task', 'set_done', 'set_priority', 'set_desk', 'delete_task'].includes(c.cmd))), false);
+    await require('./handoff-interactions.cjs')(browser, installMock, url, errors);
     await require('./usability-interactions.cjs')(browser, installMock, url, errors);
     await require('./list-interactions.cjs')(browser, installMock, url, errors);
     await require('./sidebar-interactions.cjs')(browser, installMock, url, errors);

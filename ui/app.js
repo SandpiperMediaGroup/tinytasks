@@ -1220,7 +1220,7 @@ input.onblur = async () => {
 };
 
 // ---- header tools ----
-// ---- menus: the macOS menu bar, or the header's ☰ on Windows and Linux ----
+// ---- menus: the macOS menu bar, or the header's app icon on Windows and Linux ----
 // Native menu items arrive as a "menu" event carrying the item's id; All commands runs the same ids.
 const VIEW_IDS = ["desk", "today", "upcoming", "all", "done"];
 const VIEW_LABELS = { desk: "My Desk", today: "Today", upcoming: "Upcoming", all: "All", done: "Completed" };
@@ -1286,7 +1286,7 @@ async function flushEdits() {
 listen("flush-before-quit", flushEdits);
 
 // ---- Windows and Linux: the header is the title bar ----
-// No system frame or menu row: the menu opens from ☰, and the window buttons sit at the right.
+// No system frame or menu row: the menu opens from the app icon, and the window buttons sit at the right.
 if (document.body.classList.contains("own-titlebar")) {
   const win = window.__TAURI__.window?.getCurrentWindow?.();
   $("app-menu").hidden = false;

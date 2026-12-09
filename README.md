@@ -289,5 +289,11 @@ PRs welcome. Keep it tiny.
 
 ## License
 
-[MIT](LICENSE). Agent logos from [Simple Icons](https://simpleicons.org) (CC0) and
+Copyright (c) 2026 Sandpiper Media Group.
+
+TinyTasks is licensed under the [GNU Affero General Public License v3.0](LICENSE)
+(AGPL-3.0-only). If you distribute TinyTasks, or a modified version, or run a modified version
+as a network service, you must make your source available under the same license.
+
+Agent logos from [Simple Icons](https://simpleicons.org) (CC0) and
 [Lobe Icons](https://lobehub.com/icons) (MIT); they're trademarks of their owners.

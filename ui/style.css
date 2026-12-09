@@ -58,6 +58,10 @@ h1 { font-size: 15px; font-weight: 650; margin: 0; letter-spacing: -0.01em; }
 /* Windows and Linux: the app's own icon opens the menu, as in TinyNotes and other frameless apps. */
 .own-titlebar #app-menu { margin-right: -2px; }
 #app-menu img { width: 18px; height: 18px; display: block; pointer-events: none; }
+/* Hovering (or focusing) the icon reveals the hamburger in its place, so it reads as a menu. */
+#app-menu svg { display: none; }
+#app-menu:is(:hover, :focus-visible, [aria-expanded="true"]) img { display: none; }
+#app-menu:is(:hover, :focus-visible, [aria-expanded="true"]) svg { display: block; }
 /* One plain sidebar icon that never redraws; it sits where the sidebar's edge begins. */
 #sidebar-button { margin-left: -8px; }
 .menu-sep { height: 1px; background: var(--line); margin: 4px 2px; }

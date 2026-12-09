@@ -13,6 +13,8 @@ use tauri_plugin_dialog::DialogExt;
 
 type Res<T> = Result<T, String>;
 
+static QUIT_FLUSHED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 pub fn run(background: bool) {
     notify::init_process();
 
@@ -27,7 +29,10 @@ pub fn run(background: bool) {
                 show(app);
             }
         }))
-        .plugin(tauri_plugin_dialog::init());
+        .plugin(tauri_plugin_dialog::init())
+        // Hovering the header's own maximize button opens Windows 11's snap layouts, as with a
+        // system title bar. It does nothing on macOS, Linux or Windows 10.
+        .plugin(tauri_plugin_snap_layout::init().button_id("win-max").build());
     #[cfg(not(windows))]
     let builder = builder.plugin(tauri_plugin_notification::init());
 
@@ -37,17 +42,22 @@ pub fn run(background: bool) {
             list, add_task, edit_task, set_done, set_priority, set_due, set_desk, delete_task, open_link, open_detail_link, open_note,
             location, pick_folder, open_file, list_note, add_subtask, set_subtask_mode, reorder_subtasks, reorder_tasks, close_note, drag_note, open_about_link,
             open_settings, close_settings, open_basics, close_basics, list_chats, create_list, rename_list, archive_list, delete_list,
-            ensure_sidebar_visible, app_info, check_for_updates, get_desk, review_desk, edit_desk_time, add_to_desk, set_work_hours, desk_haptic
+            ensure_sidebar_visible, app_info, check_for_updates, get_desk, review_desk, edit_desk_time, add_to_desk, set_work_hours, desk_haptic,
+            crate::menu::sync_menu, crate::menu::show_app_menu, crate::menu::quit_app
         ])
         .setup(move |app| {
             launch::clear_quiet_request();
             launch::heartbeat();
             let identity_just_registered = notify::init(app.handle());
+            crate::menu::install(app.handle())?;
+            // Windows and Linux: the header is the title bar, with its own window buttons.
+            #[cfg(not(target_os = "macos"))]
+            if let Some(w) = app.get_webview_window("main") { let _ = w.set_decorations(false); }
             let menu = Menu::with_items(
                 app,
                 &[
                     &MenuItem::with_id(app, "show", "Show TinyTasks", true, None::<&str>)?,
-                    &MenuItem::with_id(app, "quit", "Quit TinyTasks", true, None::<&str>)?,
+                    &MenuItem::with_id(app, "tray-quit", "Quit TinyTasks", true, None::<&str>)?,
                 ],
             )?;
             TrayIconBuilder::with_id("main")
@@ -57,7 +67,7 @@ pub fn run(background: bool) {
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, e| match e.id.as_ref() {
                     "show" => show(app),
-                    "quit" => app.exit(0),
+                    "tray-quit" => app.exit(0),
                     _ => {}
                 })
                 .on_tray_icon_event(|tray, e| {
@@ -85,6 +95,17 @@ pub fn run(background: bool) {
         .build(tauri::generate_context!())
         .expect("error while building TinyTasks")
         .run(|_app, event| match event {
+            // Before quitting (tray, menu, Cmd+Q), give every window a moment to save what was
+            // typed but not yet saved, such as a task title still being edited.
+            tauri::RunEvent::ExitRequested { api, .. } if !QUIT_FLUSHED.swap(true, std::sync::atomic::Ordering::SeqCst) => {
+                api.prevent_exit();
+                let _ = _app.emit("flush-before-quit", ());
+                let app = _app.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_millis(400));
+                    app.exit(0);
+                });
+            }
             // However we exit (tray, Cmd+Q, logoff), tell agents we're gone so they relaunch us.
             tauri::RunEvent::Exit => launch::stopped(),
             #[cfg(target_os = "macos")]
@@ -525,16 +546,20 @@ fn open_file() -> Res<()> {
 }
 
 #[tauri::command]
-async fn open_settings(app: AppHandle) -> Res<()> {
+async fn open_settings(app: AppHandle, section: Option<String>) -> Res<()> {
+    // The menus open Settings at a section (about, updates, agents, shortcuts).
+    let section = section.filter(|s| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'));
     if let Some(window) = app.get_webview_window("settings") {
+        if let Some(section) = &section { let _ = window.emit("settings-section", section.clone()); }
         window.unminimize().map_err(|e| e.to_string())?;
         window.show().map_err(|e| e.to_string())?;
         return window.set_focus().map_err(|e| e.to_string());
     }
-    let builder = tauri::WebviewWindowBuilder::new(&app, "settings", tauri::WebviewUrl::App("settings.html".into()))
+    let page = match &section { Some(s) => format!("settings.html#{s}"), None => "settings.html".into() };
+    let builder = tauri::WebviewWindowBuilder::new(&app, "settings", tauri::WebviewUrl::App(page.into()))
         .title("Settings — TinyTasks")
-        .inner_size(420.0, 620.0)
-        .min_inner_size(320.0, 400.0)
+        .inner_size(520.0, 720.0)
+        .min_inner_size(380.0, 420.0)
         .center()
         .disable_drag_drop_handler();
     #[cfg(target_os = "macos")]
@@ -542,6 +567,9 @@ async fn open_settings(app: AppHandle) -> Res<()> {
         .title_bar_style(tauri::TitleBarStyle::Overlay)
         .hidden_title(true)
         .traffic_light_position(tauri::LogicalPosition::new(16.0, 25.0));
+    // Windows and Linux: the page draws a slim title bar with its own close button.
+    #[cfg(not(target_os = "macos"))]
+    let builder = builder.decorations(false);
     builder.build().map_err(|e| e.to_string())?;
     Ok(())
 }
@@ -616,9 +644,13 @@ async fn open_basics(app: AppHandle) -> Res<()> {
         window.show().map_err(|e| e.to_string())?;
         return window.set_focus().map_err(|e| e.to_string());
     }
-    tauri::WebviewWindowBuilder::new(&app, "basics", tauri::WebviewUrl::App("basics.html".into()))
+    let builder = tauri::WebviewWindowBuilder::new(&app, "basics", tauri::WebviewUrl::App("basics.html".into()))
         .title("TinyTasks basics").inner_size(440.0, 600.0).min_inner_size(320.0, 300.0)
-        .center().disable_drag_drop_handler().build().map_err(|e|e.to_string())?;
+        .center().disable_drag_drop_handler();
+    // Windows and Linux: the page draws a slim title bar with its own close button.
+    #[cfg(not(target_os = "macos"))]
+    let builder = builder.decorations(false);
+    builder.build().map_err(|e|e.to_string())?;
     Ok(())
 }
 #[tauri::command]

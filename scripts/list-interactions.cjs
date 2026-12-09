@@ -121,9 +121,7 @@ module.exports = async (browser, installMock, url, errors) => {
     await page.locator('#display').click();
     await page.locator('[data-property="id"]').click();
     await page.keyboard.press('Escape');
-    await page.locator('#view').click();
-    await page.screenshot({ path: path.join(dir, 'nav-menu.png') });
-    await page.locator('#sidebar-toggle').click();
+    await page.locator('#sidebar-button').click();
     assert.equal(await page.locator('#sidebar').isVisible(), true);
     assert.deepEqual(await page.locator('#primary-nav .nav-label').allTextContents(), ['My Desk', 'Today', 'Upcoming', 'All', 'Completed']);
     assert.equal(await page.locator('#primary-nav .nav-icon svg').count(), 5);
@@ -328,9 +326,6 @@ module.exports = async (browser, installMock, url, errors) => {
     for (const id of [100, 101, 102]) assert.equal(await task(id).isVisible(), true);
     for (const id of [103, 104, 105]) assert.equal(await task(id).count(), 0);
     assert.equal(Number(await page.locator('#primary-nav button').nth(1).locator('.n').innerText()), previousTodayCount + 3);
-    await page.locator('#view').click();
-    assert.equal(Number(await page.locator('#view-menu [data-view="today"] .n').innerText()), previousTodayCount + 3);
-    await page.keyboard.press('Escape');
     await page.locator('#primary-nav button').nth(2).click();
     assert.equal(await page.locator('#heading').innerText(), 'Upcoming');
     assert.equal(await task(1).count(), 0);

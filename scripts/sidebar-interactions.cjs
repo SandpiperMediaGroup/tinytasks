@@ -24,8 +24,7 @@ module.exports = async (browser, installMock, url, errors) => {
     });
     await page.reload();
     await page.locator('.task').first().waitFor();
-    await page.locator('#view').click();
-    await page.locator('#sidebar-toggle').click();
+    await page.locator('#sidebar-button').click();
     await page.waitForFunction(() => testState.calls.some(c => c.cmd === 'ensure_sidebar_visible'));
     // The native resize command is asserted above; emulate its resulting viewport in the browser.
     await page.setViewportSize({ width: 860, height: 780 });

@@ -6,6 +6,7 @@
 <title>Settings — TinyTasks</title>
 <script src="themes.js"></script>
 <link rel="stylesheet" href="style.css">
+<script src="titlebar.js" defer></script>
 </head>
 <body class="settings-window">
     <div class="settings-header" data-tauri-drag-region="deep">
@@ -70,7 +71,7 @@
         <div class="settings-actions"><button id="copy-mcp" disabled>Copy configuration</button><a href="https://github.com/SandpiperMediaGroup/tinytasks/blob/main/docs/agent-setup.md" data-about-link="agent-setup">Setup guide ↗</a></div>
         <p id="mcp-status" role="status" hidden></p>
       </section>
-      <section class="settings-about" aria-labelledby="about-heading">
+      <section id="about" class="settings-about" aria-labelledby="about-heading">
         <h2 id="about-heading">About TinyTasks</h2>
         <p id="installed-version">Loading version…</p>
         <div class="settings-actions"><button id="check-updates">Check for updates</button><button id="settings-download" hidden>View download ↗</button></div>

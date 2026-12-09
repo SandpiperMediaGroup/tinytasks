@@ -13,7 +13,7 @@ appears beside priority and the added time; **Display properties → Subtask cou
 Turning off **Completed** also hides completed subtasks, while retaining their contribution
 to the progress count and the saved numbering of open steps.
 
-Enable **Show sidebar** from the top-left navigation menu or Settings. It contains
+Show the sidebar with the sidebar button beside the title, **View › Show Sidebar**, or Settings. It contains
 **My Desk**, **Today** (due today or overdue), **Upcoming** (due after today), **All**, and **Completed**,
 followed by **Lists & Chats**. These lists are the same chat sections in `tasks.md`.
 Empty lists are saved in the file and can sync between computers.

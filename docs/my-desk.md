@@ -99,7 +99,7 @@ editing Markdown directly, and prefer the MCP tools for desk suggestions.
 
 ## Local review additions
 
-Open **TinyTasks basics…** in the view menu for a separate reference window covering desk times,
+Open **Help › TinyTasks Basics** (the app icon menu on Windows and Linux) for a separate reference window covering desk times,
 agent requests, lists and task-row controls. It never shifts the task canvas. **Clear time** is a text action;
 it keeps the task on your desk, and a failed save retains the old schedule for retry.
 

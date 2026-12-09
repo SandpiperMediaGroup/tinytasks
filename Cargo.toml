@@ -22,6 +22,8 @@ reqwest = { version = "0.13", default-features = false, features = ["blocking", 
 semver = "1"
 dirs = "6"
 open = "5"
+# Windows 11 snap layouts on the main window's own maximize button (does nothing elsewhere).
+tauri-plugin-snap-layout = "1"
 
 [target.'cfg(windows)'.dependencies]
 tauri-winrt-notification = "0.8"

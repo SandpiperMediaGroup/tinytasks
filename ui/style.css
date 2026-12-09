@@ -49,36 +49,32 @@ header {
 h1 { font-size: 15px; font-weight: 650; margin: 0; letter-spacing: -0.01em; }
 #count { color: var(--muted); font-weight: 500; margin-left: 4px; }
 
-/* The header is the view menu. */
-header > .menu-wrap { flex: 1; min-width: 0; }
-.view-btn {
-  display: flex; align-items: center; gap: 4px;
-  margin: -4px 0 -4px -8px; padding: 4px 6px 4px 8px; border-radius: 7px;
-}
-.view-btn:hover, .view-btn[aria-expanded="true"] { background: var(--bg-hover); }
-.view-btn .chev { width: 16px; height: 16px; color: var(--muted); }
+/* The header title is a plain label: views and settings live in the menus. */
+#view-title { flex: 1; min-width: 0; display: flex; align-items: center; }
 #heading { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#heading-icon { display: inline-flex; flex: none; margin-right: 3px; }
+#heading-icon { display: inline-flex; flex: none; margin-right: 5px; }
 #heading-icon .agent-badge, #heading-icon .nav-icon { width: 16px; height: 16px; }
-.view-btn { max-width: calc(100% + 8px); }
-#count, .view-btn .chev, .tools { flex-shrink: 0; }
-#view-menu { left: -8px; right: auto; min-width: 200px; }
-#view-menu .n { color: var(--muted); margin-left: 6px; font-variant-numeric: tabular-nums; }
-#view-menu button svg { width: 16px; height: 16px; margin-right: 9px; color: var(--muted); flex: none; }
-#view-menu .desk-lamp { margin-right: 9px; }
-#view-menu .desk-lamp svg { margin: 0; color: inherit; }
+#count, .tools, #sidebar-button, #app-menu { flex-shrink: 0; }
+/* Windows and Linux: the app's own icon opens the menu, as in TinyNotes and other frameless apps. */
+.own-titlebar #app-menu { margin-right: -2px; }
+#app-menu img { width: 18px; height: 18px; display: block; pointer-events: none; }
+/* Hovering (or focusing) the icon reveals the hamburger in its place, so it reads as a menu. */
+#app-menu svg { display: none; }
+#app-menu:is(:hover, :focus-visible, [aria-expanded="true"]) img { display: none; }
+#app-menu:is(:hover, :focus-visible, [aria-expanded="true"]) svg { display: block; }
+/* One plain sidebar icon that never redraws; it sits where the sidebar's edge begins. */
+#sidebar-button { margin-left: -8px; }
 .menu-sep { height: 1px; background: var(--line); margin: 4px 2px; }
-#where {
-  padding: 0 8px 4px; font-size: 12.5px; color: var(--soft);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 240px;
-}
-#change-folder, #open-file { color: var(--soft); }
 
+/* Notices are a small toast over the window, so nothing in the layout moves. */
 #notice {
-  margin: 0; padding: 8px 16px; font-size: 12.5px; color: var(--soft);
-  background: var(--bg-hover); border-bottom: 1px solid var(--line);
+  position: fixed; left: 50%; bottom: 18px; z-index: 30; max-width: min(440px, calc(100vw - 32px)); margin: 0;
+  padding: 8px 14px; font-size: 13px; line-height: 1.4; color: var(--ink); background: var(--bg-menu);
+  border: 1px solid var(--line); border-radius: 9px; box-shadow: var(--shadow); cursor: default;
+  overflow-wrap: anywhere; user-select: text; -webkit-user-select: text;
+  opacity: 0; transform: translate(-50%, 6px); pointer-events: none; transition: opacity .18s ease, transform .18s ease;
 }
-#notice[hidden] { display: none; }
+#notice.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
 #release-notice { padding: 6px 16px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--soft); }
 #release-download:hover { color: var(--ink); text-decoration: underline; }
 .sticky-note #release-notice { display: none; }
@@ -657,15 +653,51 @@ button:focus-visible, [role="button"]:focus-visible { outline: 2px solid var(--a
 .appearance-mode input:focus-visible + span { outline: 2px solid var(--ink); outline-offset: 3px; }
 
 /* The macOS window controls and app controls share one native title-bar row. */
-.mac-titlebar > header { height: 44px; min-height: 44px; flex: none; padding: 0 10px 0 94px; gap: 8px; }
-.mac-titlebar .view-btn { transform: translateY(1px); }
-.mac-titlebar #heading { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mac-titlebar #view-menu { min-width: 190px; max-width: calc(100vw - 86px); }
+.mac-titlebar > header { height: 44px; min-height: 44px; flex: none; padding: 0 10px 0 86px; gap: 6px; }
+.mac-titlebar #sidebar-button { margin-left: 0; }
+.mac-titlebar #view-title { transform: translateY(1px); }
 .mac-titlebar .settings-header { height: 44px; min-height: 44px; padding: 0 10px 0 94px; }
 @media (max-width: 310px) {
   .mac-titlebar > header h1 { font-size: 13px; }
-  .mac-titlebar .view-btn { gap: 3px; }
 }
+
+/* Windows and Linux: one 44px bar is the title bar. It drags the window, double-click maximizes,
+   and its own minimize, maximize and close buttons use the theme's colors. */
+.own-titlebar > header { height: 44px; min-height: 44px; flex: none; padding: 0 0 0 6px; gap: 4px; }
+.own-titlebar #sidebar-button { margin-left: 0; }
+.own-titlebar #view-title { margin-left: 4px; }
+#win-controls { display: flex; align-self: stretch; flex: none; margin-left: 4px; }
+#win-controls button { width: 46px; display: grid; place-items: center; color: var(--soft); border-radius: 0; }
+#win-controls svg { width: 10px; height: 10px; stroke-width: 1; fill: none; stroke: currentColor; stroke-linecap: butt; stroke-linejoin: miter; }
+#win-controls button:hover, #win-controls button.is-hovered { background: var(--bg-hover); color: var(--ink); }
+#win-controls #win-close:hover { background: #c42b1c; color: #fff; }
+#win-max .restore, .maximized #win-max .max { display: none; }
+.maximized #win-max .restore { display: inline; }
+/* Narrow windows: slimmer window buttons, and below 320px the sidebar button (which would
+   only widen the window) leaves its place to the title; the app icon menu's View still has it. */
+@media (max-width: 400px) {
+  .own-titlebar #win-controls button { width: 30px; }
+  .own-titlebar > header { gap: 2px; }
+  .own-titlebar > header .icon { width: 28px; }
+  .own-titlebar #view-title, .own-titlebar #win-controls { margin-left: 2px; }
+}
+@media (max-width: 320px) { .own-titlebar #sidebar-button { display: none; } }
+/* Settings and Basics get the same slim bar with only a close button. */
+.own-titlebar .settings-header { height: 40px; min-height: 40px; padding: 0 0 0 16px; }
+.own-titlebar .settings-header .spacer { flex: 1; align-self: stretch; }
+.own-titlebar .settings-header #win-controls { margin-left: 0; }
+.own-titlebar.basics-window { padding: 0; display: flex; flex-direction: column; }
+.own-titlebar.basics-window .basics-body { flex: 1; min-height: 0; overflow: auto; padding: 24px; }
+
+/* ---- All commands: a searchable list of every menu action ---- */
+#commands { position: fixed; inset: 0; z-index: 40; display: flex; justify-content: center; align-items: flex-start; padding-top: 10vh; background: rgba(0, 0, 0, .18); }
+.commands-box { width: 440px; max-width: calc(100vw - 24px); background: var(--bg-menu); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); overflow: hidden; }
+#commands-input { width: 100%; box-sizing: border-box; padding: 11px 14px; border: 0; border-bottom: 1px solid var(--line); outline: 0; background: none; color: var(--ink); font: 14px system-ui, -apple-system, "Segoe UI", sans-serif; user-select: text; -webkit-user-select: text; }
+#commands-input::placeholder { color: var(--muted); }
+#commands-list { max-height: min(50vh, 320px); overflow-y: auto; padding: 4px; font-size: 13px; }
+#commands-list button { display: block; width: 100%; padding: 7px 10px; border-radius: 7px; text-align: left; }
+#commands-list button[aria-selected="true"], #commands-list button:hover { background: var(--bg-hover); }
+#commands-list .hint { color: var(--muted); font-size: 12px; padding: 8px 10px; }
 
 /* Comfortable details, persistent quiet affordances. */
 .details-pad { padding-top: 6px; padding-bottom: 16px; }
@@ -731,3 +763,62 @@ button:focus-visible, [role="button"]:focus-visible { outline: 2px solid var(--a
 .detail-links { margin: 16px 0; }
 
 .question-answer-hint { color: var(--muted); font-size: 11px; }
+
+/* ---- Settings: roomier ---- */
+.settings-body { padding: 28px 32px 40px; }
+.settings-body h2 { font-size: 15px; margin: 0 0 4px; }
+.settings-description { font-size: 13px; line-height: 1.5; margin: 0 0 18px; }
+.settings-section, .settings-about { margin-top: 36px; padding-top: 28px; scroll-margin-top: 8px; }
+.settings-section .settings-description { margin: 6px 0 16px; }
+.settings-actions { gap: 10px 16px; }
+.settings-actions button { padding: 7px 12px; border-radius: 7px; font-size: 13px; }
+.settings-actions a, .about-links a { font-size: 13px; }
+.settings-about p, #mcp-status { font-size: 13px; line-height: 1.55; margin: 8px 0; }
+.settings-footnote { font-size: 12px; margin-top: 24px; }
+.sidebar-setting { font-size: 14px; }
+#themes { gap: 20px 16px; }
+.theme-preview { height: 84px; }
+.theme-name { font-size: 13px; margin-top: 9px; }
+.theme-description { font-size: 12px; }
+.shortcut-guide summary { font-size: 13px; }
+@keyframes section-flash { from { background: color-mix(in srgb, var(--accent) 14%, transparent); } }
+.section-flash { animation: section-flash 1.2s ease-out; border-radius: 6px; }
+@media (max-width: 440px) { .settings-body { padding: 20px 18px 32px; } }
+
+/* ---- Row ⋯ takes the time's place on hover ----
+   Rows with a time don't reserve space for a hidden ⋯: it covers the time, which keeps its slot,
+   so badges and the row's height stay put. Rows without a visible time keep the reserved slot. */
+@media (hover: hover) and (pointer: fine) and (min-width: 301px) {
+  body:not(.sticky-note) .task:not(.desk-timed) > .line > .row-status:has(> .time:not(:empty)) { padding-right: 0; }
+  body:not(.sticky-note) .task:not(.desk-timed) > .line > .row-status > .time:not(:empty) { min-width: 20px; text-align: right; }
+  body:not(.sticky-note) .task:not(.desk-timed) > .line:is(:hover, :focus-within) > .row-status > .time,
+  body:not(.sticky-note) .row-status:has(> .more[aria-expanded="true"]) > .time { visibility: hidden; }
+}
+
+/* ---- Optical centering ----
+   One-line labels center on their capital letters rather than the font's line box, so text sits
+   level with icons and badges whatever the system font. The padding and negative margin keep
+   descenders visible inside clipped labels; where text-box isn't supported they cancel out. */
+#heading, #count, #sidebar nav .nav-label, #sidebar .n, .sidebar-heading > button, .menu button, #commands-list button {
+  text-box: trim-both cap alphabetic;
+}
+#heading, #sidebar nav .nav-label { padding-block: 4px; margin-block: -4px; }
+
+/* ---- Checkboxes: a small press and a check that grows in ---- */
+.check { transition: background .15s, border-color .15s, transform .15s cubic-bezier(.3, 1.6, .5, 1); }
+.check svg { transform: scale(.6); transition: opacity .15s, transform .18s cubic-bezier(.3, 1.6, .5, 1); }
+.check:hover svg, .task.done > .line > .check svg, .task.checking > .line > .check svg, .check.checked svg { transform: scale(1); }
+.check:active { transform: scale(.88); }
+#new-task .check:active { transform: none; }
+
+/* ---- Motion: short and quiet, and off when the computer asks for reduced motion ---- */
+@keyframes pop-in { from { opacity: 0; transform: translateY(-4px) scale(.98); } }
+@keyframes rise-in { from { opacity: 0; transform: translateY(6px); } }
+.menu:not([hidden]):not(#desk-time-dialog) { animation: pop-in .13s cubic-bezier(.2, .8, .3, 1); transform-origin: top right; }
+#commands:not([hidden]) .commands-box { animation: rise-in .16s cubic-bezier(.2, .8, .3, 1); }
+.line, .icon, .menu button, #sidebar nav button, .sidebar-list, .group-head, .link-chip, .property-options button, .settings-actions button, #commands-list button {
+  transition: background-color .12s ease, color .12s ease, border-color .12s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}

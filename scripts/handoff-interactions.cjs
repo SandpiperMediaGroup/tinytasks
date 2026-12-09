@@ -20,6 +20,13 @@ module.exports = async (browser, installMock, url, errors) => {
     assert.equal(await page.locator('body').evaluate(el => el.classList.contains('own-titlebar')), true);
     assert.equal(await page.locator('header').evaluate(el => el.getBoundingClientRect().height), 44);
     assert.equal(await page.locator('#sidebar-button').getAttribute('title'), 'Show sidebar');
+    await page.mouse.move(0, 0);
+    assert.equal(await page.locator('#app-menu img').isVisible(), true);
+    assert.equal(await page.locator('#app-menu svg').isVisible(), false);
+    await page.locator('#app-menu').hover();
+    assert.equal(await page.locator('#app-menu img').isVisible(), false, 'Hover reveals the hamburger');
+    assert.equal(await page.locator('#app-menu svg').isVisible(), true);
+    await page.mouse.move(0, 300);
     assert.doesNotMatch(await page.locator('header').innerHTML(), /⌘|Ctrl\+/, 'No shortcut labels in the header');
 
     // Menus run by id, and the window keeps the native check marks in sync.

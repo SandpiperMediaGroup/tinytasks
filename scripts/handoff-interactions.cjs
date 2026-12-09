@@ -15,7 +15,7 @@ module.exports = async (browser, installMock, url, errors) => {
     await page.reload();
     await page.locator('.task').first().waitFor();
 
-    // The header is the title bar: no dropdown, a plain title, ☰ and window buttons.
+    // The header is the title bar: no dropdown, a plain title, the app icon menu and window buttons.
     assert.equal(await page.locator('#view, #view-menu').count(), 0);
     assert.equal(await page.locator('body').evaluate(el => el.classList.contains('own-titlebar')), true);
     assert.equal(await page.locator('header').evaluate(el => el.getBoundingClientRect().height), 44);

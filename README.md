@@ -117,7 +117,7 @@ Drag the empty header space to move the window.
   Drag a desk task onto the timeline to schedule in 15-minute increments, then choose its
   duration. Use the dial's × to clear the scheduled time.
 - **Menus** switch between My Desk, Today, Upcoming, All and Completed, change where the list is
-  kept, and open Settings and help: the menu bar on a Mac, or the ☰ button on Windows and Linux,
+  kept, and open Settings and help: the menu bar on a Mac, or the app icon at the top left on Windows and Linux,
   where the header is the window's title bar. **Edit › All Commands** lists every action in one
   searchable place.
 - **The sidebar button** beside the title (also View › Show Sidebar, or Settings) expands a narrow window to show My Desk,

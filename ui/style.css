@@ -55,6 +55,8 @@ h1 { font-size: 15px; font-weight: 650; margin: 0; letter-spacing: -0.01em; }
 #heading-icon { display: inline-flex; flex: none; margin-right: 5px; }
 #heading-icon .agent-badge, #heading-icon .nav-icon { width: 16px; height: 16px; }
 #count, .tools, #sidebar-button, #app-menu { flex-shrink: 0; }
+/* Windows and Linux: the app icon opens the menu, where macOS has its menu bar. */
+#app-menu img { width: 20px; height: 20px; display: block; border-radius: 5px; pointer-events: none; }
 /* One plain sidebar icon that never redraws; it sits where the sidebar's edge begins. */
 #sidebar-button { margin-left: -8px; }
 .menu-sep { height: 1px; background: var(--line); margin: 4px 2px; }
@@ -667,7 +669,7 @@ button:focus-visible, [role="button"]:focus-visible { outline: 2px solid var(--a
 #win-max .restore, .maximized #win-max .max { display: none; }
 .maximized #win-max .restore { display: inline; }
 /* Narrow windows: slimmer window buttons, and below 320px the sidebar button (which would
-   only widen the window) leaves its place to the title; ☰ › View still has it. */
+   only widen the window) leaves its place to the title; the app icon menu's View still has it. */
 @media (max-width: 400px) {
   .own-titlebar #win-controls button { width: 30px; }
   .own-titlebar > header { gap: 2px; }
@@ -807,7 +809,7 @@ button:focus-visible, [role="button"]:focus-visible { outline: 2px solid var(--a
 /* ---- Motion: short and quiet, and off when the computer asks for reduced motion ---- */
 @keyframes pop-in { from { opacity: 0; transform: translateY(-4px) scale(.98); } }
 @keyframes rise-in { from { opacity: 0; transform: translateY(6px); } }
-.menu:not([hidden]) { animation: pop-in .13s cubic-bezier(.2, .8, .3, 1); transform-origin: top right; }
+.menu:not([hidden]):not(#desk-time-dialog) { animation: pop-in .13s cubic-bezier(.2, .8, .3, 1); transform-origin: top right; }
 #commands:not([hidden]) .commands-box { animation: rise-in .16s cubic-bezier(.2, .8, .3, 1); }
 .line, .icon, .menu button, #sidebar nav button, .sidebar-list, .group-head, .link-chip, .property-options button, .settings-actions button, #commands-list button {
   transition: background-color .12s ease, color .12s ease, border-color .12s ease;

@@ -1,4 +1,4 @@
-//! The app's menu bar (macOS) or window menu (Windows, Linux, opened from the header's ☰).
+//! The app's menu bar (macOS) or window menu (Windows, Linux, opened from the header's app icon).
 //! It replaces the old header dropdown: views, the sidebar, the task location, Settings and
 //! help all live here. Custom items are forwarded to the main window as a `menu` event
 //! carrying the item id, and the window's All commands list runs the same ids.
@@ -108,7 +108,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     Ok(menu)
 }
 
-/// The whole menu, kept for the header's ☰ button on Windows and Linux.
+/// The whole menu, kept for the header's app icon on Windows and Linux.
 pub struct AppMenu(pub Menu<Wry>);
 
 /// Shows the menu: the menu bar on macOS. On Windows and Linux the main window draws its own
@@ -131,7 +131,7 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Opens the menu under the header's ☰ button (Windows and Linux).
+/// Opens the menu under the header's app icon (Windows and Linux).
 #[tauri::command]
 pub fn show_app_menu(window: tauri::Window, x: f64, y: f64) {
     let app = window.app_handle().clone();

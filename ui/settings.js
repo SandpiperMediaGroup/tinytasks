@@ -106,3 +106,15 @@ document.addEventListener("keydown", async e => {
     }
   }
 });
+
+// The menus open Settings at a section: About, Check for Updates, Connect Your Agents.
+function showSection(section) {
+  if (section === "shortcuts") $("shortcut-guide").open = true;
+  const target = $(section === "updates" ? "about" : section === "shortcuts" ? "shortcut-guide" : section);
+  if (!target) return;
+  target.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  target.classList.remove("section-flash"); void target.offsetWidth; target.classList.add("section-flash");
+  if (section === "updates") checkUpdates(true);
+}
+if (location.hash.length > 1) requestAnimationFrame(() => showSection(location.hash.slice(1)));
+window.__TAURI__.event.listen("settings-section", e => showSection(String(e.payload)));

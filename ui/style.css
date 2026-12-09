@@ -669,8 +669,9 @@ button:focus-visible, [role="button"]:focus-visible { outline: 2px solid var(--a
 /* Narrow windows: slimmer window buttons, and below 320px the sidebar button (which would
    only widen the window) leaves its place to the title; ☰ › View still has it. */
 @media (max-width: 400px) {
-  .own-titlebar #win-controls button { width: 34px; }
+  .own-titlebar #win-controls button { width: 30px; }
   .own-titlebar > header { gap: 2px; }
+  .own-titlebar > header .icon { width: 28px; }
   .own-titlebar #view-title, .own-titlebar #win-controls { margin-left: 2px; }
 }
 @media (max-width: 320px) { .own-titlebar #sidebar-button { display: none; } }

@@ -55,8 +55,9 @@ h1 { font-size: 15px; font-weight: 650; margin: 0; letter-spacing: -0.01em; }
 #heading-icon { display: inline-flex; flex: none; margin-right: 5px; }
 #heading-icon .agent-badge, #heading-icon .nav-icon { width: 16px; height: 16px; }
 #count, .tools, #sidebar-button, #app-menu { flex-shrink: 0; }
-/* Windows and Linux: the app icon opens the menu, where macOS has its menu bar. */
-#app-menu img { width: 20px; height: 20px; display: block; border-radius: 5px; pointer-events: none; }
+/* Windows and Linux: the app's own icon opens the menu, as in TinyNotes and other frameless apps. */
+.own-titlebar #app-menu { margin-right: -2px; }
+#app-menu img { width: 18px; height: 18px; display: block; pointer-events: none; }
 /* One plain sidebar icon that never redraws; it sits where the sidebar's edge begins. */
 #sidebar-button { margin-left: -8px; }
 .menu-sep { height: 1px; background: var(--line); margin: 4px 2px; }

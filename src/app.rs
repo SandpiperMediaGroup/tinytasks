@@ -636,7 +636,7 @@ async fn open_settings(app: AppHandle, section: Option<String>) -> Res<()> {
     let page = match &section { Some(s) => format!("settings.html#{s}"), None => "settings.html".into() };
     let builder = tauri::WebviewWindowBuilder::new(&app, "settings", tauri::WebviewUrl::App(page.into()))
         .title("Settings — TinyTasks")
-        .inner_size(520.0, 720.0)
+        .inner_size(760.0, 640.0)
         .min_inner_size(380.0, 420.0)
         .center()
         .disable_drag_drop_handler();

@@ -945,3 +945,34 @@ body.stack-target::after { content: ""; position: fixed; inset: 0; border: 3px s
 .welcome-body button.primary { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 .welcome-body button:hover { filter: brightness(.97); }
 @media (max-width: 420px) { #themes { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---- Settings: a sidebar of sections, the chosen section beside it ---- */
+/* Generic class names so TinyTasks can share this layout (see ui/settings-nav.js). */
+.settings-layout { flex: 1; min-height: 0; display: flex; }
+.settings-nav { width: 200px; flex: none; display: flex; flex-direction: column; gap: 2px; padding: 12px 8px; overflow-y: auto; border-right: 1px solid var(--line); font-size: 13px; }
+.settings-nav .nav-row { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; padding: 7px 8px; border-radius: 6px; text-align: left; color: var(--ink); }
+.settings-nav .nav-row:hover, .settings-nav .nav-row[aria-current="page"] { background: var(--bg-hover); }
+.settings-nav .nav-row[aria-current="page"] { font-weight: 650; }
+.settings-nav .nav-row .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.settings-nav .nav-row[aria-current="page"] .nav-icon { color: var(--accent); }
+.settings-nav .nav-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.settings-window .settings-body { flex: 1; min-width: 0; padding: 28px 36px 40px; overflow-y: auto; }
+.settings-page { max-width: 640px; }
+/* Each page stands alone, so the old dividers between sections go. */
+.settings-page.settings-about { margin-top: 0; padding-top: 0; border-top: 0; }
+.settings-page .settings-description { margin: 4px 0 14px; }
+.settings-page h2 { font-size: 20px; font-weight: 650; margin: 0 0 22px; }
+.settings-page h3 { font-size: 14px; font-weight: 650; margin: 28px 0 4px; }
+.settings-page h2 + h3 { margin-top: 0; }
+.settings-page .shortcut-content h3 { font-size: 12px; color: var(--soft); margin: 24px 0 6px; }
+.settings-page .shortcut-content h3:first-child { margin-top: 0; }
+.settings-page .shortcut-list dt { font-size: 13px; }
+.settings-page .shortcut-list > div { padding: 8px 0; }
+.settings-page .shortcut-content { padding: 0; }
+.settings-page .shortcut-content p { font-size: 12px; margin-top: 14px; }
+/* Narrow Settings windows: the sidebar keeps only its icons. */
+@media (max-width: 600px) {
+  .settings-nav { width: auto; }
+  .settings-nav .label { display: none; }
+  .settings-window .settings-body { padding: 24px 22px 32px; }
+}

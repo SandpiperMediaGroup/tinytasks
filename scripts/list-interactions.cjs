@@ -272,16 +272,19 @@ module.exports = async (browser, installMock, url, errors) => {
     // Settings writes the same preference, including cross-window updates.
     const settings = await context.newPage();
     await settings.goto(url.replace('index.html', 'settings.html'));
+    await settings.click('.settings-nav [data-section="general"]');
     await settings.screenshot({ path: path.join(dir, 'sidebar-settings.png') });
     await settings.locator('#show-sidebar').uncheck();
     await page.waitForFunction(() => document.querySelector('#sidebar').hidden);
     await settings.locator('#show-sidebar').check();
     await page.waitForFunction(() => !document.querySelector('#sidebar').hidden);
+    await settings.click('.settings-nav [data-section="agents"]');
     await settings.locator('#copy-mcp').click();
     assert.deepEqual(await settings.evaluate(() => JSON.parse(testClipboard)), { mcpServers: { tinytasks: { command: 'C:\\Program Files\\TinyTasks\\tinytasks.exe', args: ['mcp'] } } });
     assert.equal(await settings.locator('#mcp-status').innerText(), 'Configuration copied.');
     await settings.locator('[data-about-link="agent-setup"]').click();
     assert.equal(await settings.evaluate(() => testState.calls.some(c => c.cmd === 'open_about_link' && c.args.destination === 'agent-setup')), true);
+    await settings.click('.settings-nav [data-section="about"]');
     await settings.locator('#check-updates').click();
     await settings.waitForFunction(() => document.querySelector('#update-status').textContent === 'You’re up to date.');
     assert.equal(await settings.evaluate(() => testState.calls.some(c => c.cmd === 'check_for_updates' && c.args.force === true)), true);

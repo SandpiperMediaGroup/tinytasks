@@ -815,21 +815,26 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     const themeNote = await context.newPage();
     await themeNote.goto(`${url}?task=1`);
     assert.equal(await appearance.locator('.settings-window').isVisible(), true);
+    await appearance.click('.settings-nav [data-section="about"]');
     for (const destination of ['source', 'timecal']) {
       await appearance.locator(`[data-about-link="${destination}"]`).click();
       assert.equal(appearance.url(), settingsUrl, 'About links must open externally, not replace the task list');
       assert.equal(await appearance.evaluate(destination => window.testState.calls.some(call =>
         call.cmd === 'open_about_link' && call.args.destination === destination), destination), true);
     }
+    await appearance.click('.settings-nav [data-section="general"]');
     const trayBox = appearance.locator('#show-tray');
     assert.equal(await trayBox.isChecked(), true, 'The tray icon is on by default');
     await trayBox.click();
     assert.equal(await appearance.evaluate(() => testState.showTray), false, 'Turning the tray off must reach the app');
     await trayBox.click();
     assert.equal(await appearance.evaluate(() => testState.showTray), true);
+    await appearance.click('.settings-nav [data-section="appearance"]');
     assert.equal(await appearance.getByRole('radio').count(), 15, '3 modes and 12 themes');
     assert.equal(await appearance.locator('.theme-card:has-text("Snowfall") .theme-kind').textContent(), 'Holiday');
+    await appearance.click('.settings-nav [data-section="agents"]');
     assert.equal(await appearance.locator('#assistants .assistant-apps .assistant-row').count(), 2, 'only AI apps found on this computer');
+    await appearance.click('.settings-nav [data-section="appearance"]');
     assert.equal(await appearance.getByRole('radio', { name: 'Auto', exact: true }).isChecked(), true);
     const selectTheme = async id => appearance.locator(`.theme-card:has(input[value="${id}"])`).click();
     const selectMode = async mode => appearance.locator(`.appearance-mode:has(input[value="${mode}"])`).click();

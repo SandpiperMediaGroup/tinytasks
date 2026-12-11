@@ -78,6 +78,8 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
             }
             return deskState();
           }
+          if (cmd === 'get_show_tray') return testState.showTray ?? true;
+          if (cmd === 'set_show_tray') { testState.showTray = args.on; return null; }
           if (cmd === 'app_info') return { version: '0.1.0', mcp: { mcpServers: { tinytasks: { command: 'C:\\Program Files\\TinyTasks\\tinytasks.exe', args: ['mcp'] } } } };
           if (cmd === 'check_for_updates') {
             if (testState.failUpdate) throw new Error('Could not reach GitHub. Please try again.');
@@ -810,6 +812,12 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
       assert.equal(await appearance.evaluate(destination => window.testState.calls.some(call =>
         call.cmd === 'open_about_link' && call.args.destination === destination), destination), true);
     }
+    const trayBox = appearance.locator('#show-tray');
+    assert.equal(await trayBox.isChecked(), true, 'The tray icon is on by default');
+    await trayBox.click();
+    assert.equal(await appearance.evaluate(() => testState.showTray), false, 'Turning the tray off must reach the app');
+    await trayBox.click();
+    assert.equal(await appearance.evaluate(() => testState.showTray), true);
     assert.equal(await appearance.getByRole('radio').count(), 8);
     assert.equal(await appearance.getByRole('radio', { name: 'Auto', exact: true }).isChecked(), true);
     const selectTheme = async id => appearance.locator(`.theme-card:has(input[value="${id}"])`).click();

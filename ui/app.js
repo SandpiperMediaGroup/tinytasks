@@ -240,6 +240,9 @@ function row(t, parent = null, index = 0, deskItem = null) {
   }
   const due = li.querySelector(".due");
   attributeControl(due, "Edit due date", () => { openDueMenu(due, t); dueMenu.querySelector('[data-quick="0"]').focus(); });
+  // Hovering the due date shows an x over its right end that clears it; the chip keeps its size.
+  const clearDue = due.querySelector(".chip-x");
+  clearDue.onclick = e => { e.stopPropagation(); if (!suppressSubtaskClick) act("set_due", { id: t.id, due: null }); };
   // Grouped by due date, only the Today and Tomorrow headers name the day; other rows keep it.
   const headerSaysDay = by === "due" && t.due && [0, 1].includes(daysUntil(t.due));
   if (properties.due && t.due && !done && !headerSaysDay) {
@@ -619,9 +622,16 @@ function render() {
         // Overdue and Today read in the same red and orange as the due dates on rows.
         if (groupBy === "due" && g.k <= 1) toggle.dataset.when = g.k === 0 ? "late" : "today";
         const text = groupBy === "priority" && g.k !== 9 ? "" : g.label || "Personal";
-        toggle.append(text, Object.assign(document.createElement("span"), { className: "n", textContent: g.items.length }));
-        toggle.appendChild(Object.assign(document.createElement("span"), { className: "group-chevron", textContent: "›" }));
+        // No count on group headers (screen readers still hear it in the label), and a real
+        // chevron that only fades in on hover; it turns only when the group opens or closes.
+        toggle.append(text);
+        const chevron = Object.assign(document.createElement("span"), { className: "group-chevron", innerHTML: '<svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>' });
+        chevron.setAttribute("aria-hidden", "true");
+        toggle.appendChild(chevron);
         toggle.onclick = () => {
+          toggle.classList.add("just-toggled");
+          clearTimeout(toggle.turnTimer);
+          toggle.turnTimer = setTimeout(() => toggle.classList.remove("just-toggled"), 200);
           ul.hidden = !ul.hidden;
           toggle.setAttribute("aria-expanded", !ul.hidden);
           ul.hidden ? collapsedGroups.add(key) : collapsedGroups.delete(key);

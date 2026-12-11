@@ -97,7 +97,7 @@ async function macControls(page) {
     await completed.mouse.move(495, 395);
     const completedPath = path.join(output, 'TinyTasks-0.2.1-completed.png');
     await completed.screenshot({ path: completedPath, animations: 'disabled' });
-    assert.deepEqual(await completed.locator('.group-head').allTextContents(), ['Today2›', 'Yesterday1›', 'This week1›']);
+    assert.deepEqual(await completed.locator('.group-head').allTextContents(), ['Today', 'Yesterday', 'This week']);
     const mainData = (await fs.readFile(mainPath)).toString('base64');
     const completedData = (await fs.readFile(completedPath)).toString('base64');
     const card = await browser.newPage({ viewport: { width: 1600, height: 1000 }, deviceScaleFactor: 1 });

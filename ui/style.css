@@ -217,9 +217,11 @@ section > h2 { margin: 0; }
 section:first-child .group-head { padding-top: 16px; }
 .group-head { width: 100%; text-align: left; }
 .group-head:hover { color: var(--ink); }
-.group-chevron { margin-left: auto; font-size: 17px; line-height: 14px; width: 10px; transform: rotate(90deg); }
+.group-chevron { display: grid; place-items: center; margin-left: auto; width: 14px; height: 14px; flex: none; transform: rotate(90deg); }
+.group-chevron svg { width: 14px; height: 14px; margin: 0; }
 .group-head[aria-expanded="false"] .group-chevron { transform: none; }
-.group-head .n { font-weight: 500; opacity: .8; }
+/* The chevron turns only when a group opens or closes, never on hover. */
+.group-head.just-toggled .group-chevron { transition: transform .14s ease-out; }
 .group-head .agent-badge { width: 13px; height: 13px; }
 .group-head .prio { margin: 0 2px 0 0; }
 .group-head[data-when="today"] { color: var(--p1); }
@@ -387,7 +389,13 @@ body:not(.desk-view):not(.sticky-note) #open > section > ul > .task::after {
 .agent-badge { flex: none; display: inline-grid; width: 14px; height: 14px; color: var(--muted); }
 .agent-badge svg { width: 100%; height: 100%; fill: currentColor; stroke: none; }
 
-.due { display: inline-flex; align-items: center; gap: 3px; flex: none; }
+.due { position: relative; display: inline-flex; align-items: center; gap: 3px; flex: none; }
+/* The x that clears a due date covers the chip's right end on hover, the way a row's ⋯ takes the
+   time's place: no shift, no bold, no widening. */
+.due > .chip-x { position: absolute; right: 0; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 16px; height: 16px; border-radius: 3px; background: var(--bg-hover); box-shadow: -4px 0 4px var(--bg-hover); color: var(--ink); opacity: 0; pointer-events: none; transition: opacity .12s; }
+.due > .chip-x svg { width: 11px; height: 11px; margin: 0; }
+.due:hover > .chip-x { opacity: 1; pointer-events: auto; }
+@media (prefers-reduced-motion: reduce) { .due > .chip-x, .group-head.just-toggled .group-chevron { transition: none; } }
 .due[hidden] { display: none; }
 .due svg {
   width: 12px; height: 12px; fill: none; stroke: currentColor;

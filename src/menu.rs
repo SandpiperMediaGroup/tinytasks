@@ -43,6 +43,11 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let file = Submenu::with_items(app, "File", true, &[
         &item(app, "new-task", "New Task")?,
         &item(app, "new-list", "New List…")?,
+        &Submenu::with_items(app, "Sticky Notes", true, &[
+            &item(app, "stickies-copy", "Copy All Sticky Notes")?,
+            &item(app, "stickies-arrange", "Arrange Sticky Notes")?,
+            &item(app, "stickies-toggle", "Hide or Show Sticky Notes")?,
+        ])?,
         &sep()?,
         &MenuItem::with_id(app, "folder-label", "Task Location", false, None::<&str>)?,
         &folder,
@@ -122,13 +127,26 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
     }
     app.on_menu_event(|app, e| {
         let id = e.id.as_ref().to_string();
-        // The tray menu has its own handler; its ids never reach the window.
+        // The tray menu has its own handler for these; its Sticky Notes items come here too.
         if matches!(id.as_str(), "show" | "tray-quit") { return; }
         if id == "quit" { app.exit(0); return; }
+        // Sticky note items work without bringing the main window forward.
+        if id.starts_with("stickies-") { stickies_menu(app, &id); return; }
         crate::app::show(app);
         let _ = app.emit_to("main", "menu", id);
     });
     Ok(())
+}
+
+/// Sticky Notes items, from the menu or the tray.
+pub fn stickies_menu(app: &AppHandle, id: &str) {
+    match id {
+        // Copying needs the main window's page (it builds the formatted text), not its window.
+        "stickies-copy" => { let _ = app.emit_to("main", "menu", id); }
+        "stickies-arrange" => { let _ = crate::arrange::arrange_stickies(app.clone()); }
+        "stickies-toggle" => { let _ = crate::arrange::set_stickies_visible(app.clone(), !crate::arrange::any_visible(app)); }
+        _ => {}
+    }
 }
 
 /// Opens the menu under the header's app icon (Windows and Linux).

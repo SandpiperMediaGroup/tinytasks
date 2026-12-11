@@ -1,0 +1,160 @@
+// Sticky notes: the strip (+, TinyTasks' mark, copy, close), rich copy, rolling up, stacks and the
+// main window's Stickies view. Run with Playwright installed: node scripts/stickies-smoke.cjs
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+
+const url = pathToFileURL(path.join(__dirname, '..', 'ui', 'index.html')).href;
+
+function installMock() {
+  const now = Date.now() / 1000;
+  const tasks = [
+    { id: 1, title: 'Plan the launch', details: 'Draft the [brief](https://example.com/brief).\nThen review.', agent: '', chat: 'Launch', priority: null, due: null, created_at: now, done_at: null, mydesk: false, link: '', parent_id: null, position: 0 },
+    { id: 2, title: 'Write the email', details: 'Short and warm.', agent: '', chat: 'Launch', priority: null, due: null, created_at: now, done_at: null, mydesk: false, link: '', parent_id: null, position: 0 },
+    { id: 3, title: 'Book the room', details: '', agent: '', chat: '', priority: null, due: null, created_at: now, done_at: null, mydesk: false, link: '', parent_id: null, position: 0 },
+    { id: 4, title: 'Pick a date', details: '', agent: '', chat: 'Launch', priority: null, due: null, created_at: now, done_at: now, mydesk: false, link: '', parent_id: 1, position: 0 },
+    { id: 5, title: 'Invite the team', details: '', agent: '', chat: 'Launch', priority: null, due: null, created_at: now, done_at: null, mydesk: false, link: '', parent_id: 1, position: 1 },
+  ];
+  const listeners = {};
+  const params = new URLSearchParams(location.search);
+  window.testState = { tasks, calls: [], behind: params.get('task') === '1' && params.has('stacked') ? ['2', '3'] : [], openStickies: ['1', '2'],
+    fire: (event, payload) => listeners[event]?.({ payload }) };
+  window.__TAURI__ = {
+    webviewWindow: { getCurrentWebviewWindow: () => ({ label: params.get('task') ? `note-${params.get('task')}` : 'main' }) },
+    event: { listen: async (event, cb) => { listeners[event] = cb; } },
+    core: { invoke: async (cmd, a = {}) => {
+      testState.calls.push({ cmd, a: structuredClone(a) });
+      switch (cmd) {
+        case 'list': return structuredClone(tasks);
+        case 'list_note': return structuredClone(tasks.filter(t => t.id === a.id || t.parent_id === a.id));
+        case 'list_chats': return ['Launch'];
+        case 'get_desk': return { date: '2026-12-11', work_start: '09:00', work_end: '17:00', items: [], proposal: null, proposal_error: null };
+        case 'location': return { short: 'This computer' };
+        case 'stack_state': return { front: params.get('task'), behind: [...testState.behind], open_height: null };
+        case 'open_sticky_notes': return [...testState.openStickies];
+        case 'sticky_paths': return ['2', '1'];
+        case 'get_task_questions': return { store_uuid: 'x', questions: [] };
+        case 'check_for_updates': return { update_available: false };
+        default: return null;
+      }
+    } },
+  };
+}
+
+(async () => {
+  const browser = await chromium.launch({ headless: true, executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE });
+  const errors = [];
+  try {
+    const context = await browser.newContext({ viewport: { width: 340, height: 300 } });
+    await context.addInitScript(installMock);
+
+    // ---- one sticky note ----
+    const note = await context.newPage();
+    note.on('pageerror', e => errors.push(e.message));
+    await note.goto(`${url}?task=1`);
+    await note.locator('.task').first().waitFor();
+    for (const id of ['#new-sticky', '#app-mark', '#copy-sticky', '#close-note']) assert.equal(await note.locator(id).isVisible(), true, `${id} shows on the strip`);
+    const [plus, mark, copy, close] = await Promise.all(['#new-sticky', '#app-mark', '#copy-sticky', '#close-note'].map(id => note.locator(id).boundingBox()));
+    assert.ok(plus.x < 80, '+ sits at the left, beside the check');
+    assert.ok(mark.x < copy.x && copy.x < close.x, 'the mark, then copy, then close, at the right');
+    assert.equal(await note.locator('#app-mark').getAttribute('title'), 'TinyTasks');
+    assert.equal(await note.locator('#note-handle').evaluate(el => getComputedStyle(el).borderTopLeftRadius), '0px', 'the strip is square');
+    assert.equal(await note.locator('#note-handle [title*="⌘"], #note-handle [title*="Ctrl"]').count(), 0, 'no shortcut labels on the strip');
+
+    await note.locator('#new-sticky').click();
+    const made = await note.evaluate(() => testState.calls.find(c => c.cmd === 'new_sticky'));
+    assert.deepEqual(made.a, { chat: 'Launch' }, '+ makes a task in the same list');
+
+    await note.locator('#copy-sticky').click();
+    await note.waitForSelector('#copy-sticky.done');
+    const copied = await note.evaluate(() => testState.calls.find(c => c.cmd === 'copy_rich').a);
+    assert.match(copied.html, /^<h2>Plan the launch<\/h2><p>Draft the <a href="https:\/\/example.com\/brief">brief<\/a>.<br>Then review.<\/p>/);
+    assert.match(copied.html, /<s>☑ Pick a date<\/s>.*☐ Invite the team/);
+    assert.equal(copied.text, '## Plan the launch\n\nDraft the [brief](https://example.com/brief).\nThen review.\n\n- [x] Pick a date\n- [ ] Invite the team\n');
+
+    // Double-click the strip: rolled up to its title, and back.
+    await note.locator('#note-handle').dblclick({ position: { x: 150, y: 10 } });
+    assert.equal(await note.evaluate(() => document.body.classList.contains('collapsed')), true);
+    assert.equal(await note.locator('#handle-title').textContent(), 'Plan the launch');
+    assert.deepEqual(await note.evaluate(() => testState.calls.filter(c => c.cmd === 'collapse_note').pop().a), { collapsed: true, height: 28, openHeight: 300 });
+    assert.equal(await note.locator('#main').isVisible(), false, 'only the strip shows');
+    await note.locator('#note-handle').dblclick({ position: { x: 150, y: 10 } });
+    assert.equal(await note.evaluate(() => document.body.classList.contains('collapsed')), false);
+    assert.deepEqual(await note.evaluate(() => testState.calls.filter(c => c.cmd === 'collapse_note').pop().a), { collapsed: false, height: 300, min: 180 });
+
+    // The corner: back to the default size.
+    await note.locator('#size-reset').dblclick();
+    assert.deepEqual(await note.evaluate(() => testState.calls.filter(c => c.cmd === 'collapse_note').pop().a), { collapsed: false, height: 300, min: 180, width: 340 });
+
+    // A press on the strip starts the app's own drag (so a drop can stack).
+    await note.locator('#note-handle').click({ position: { x: 150, y: 10 } });
+    assert.ok(await note.evaluate(() => testState.calls.some(c => c.cmd === 'drag_start')));
+    assert.equal(await note.locator('#stack-tabs').isHidden(), true, 'no strips without a stack');
+
+    // ---- a stack ----
+    const stack = await context.newPage();
+    stack.on('pageerror', e => errors.push(e.message));
+    await stack.setViewportSize({ width: 340, height: 360 });
+    await stack.goto(`${url}?task=1&stacked=1`);
+    await stack.locator('.stack-tab').nth(1).waitFor();
+    assert.deepEqual(await stack.locator('.stack-tab').allTextContents(), ['Write the email', 'Book the room'], 'every title shows, furthest first');
+    assert.deepEqual(await stack.evaluate(() => testState.calls.filter(c => c.cmd === 'collapse_note').pop().a), { collapsed: false, height: 360, min: 240 }, 'a restored stack keeps its size, with a taller minimum');
+    const [tab, strip] = [await stack.locator('.stack-tab').last().boundingBox(), await stack.locator('#note-handle').boundingBox()];
+    assert.ok(tab.y + tab.height <= strip.y + 9, 'strips sit above the front note');
+    assert.equal(await stack.locator('.stack-tab').first().evaluate(el => getComputedStyle(el).borderTopLeftRadius), '0px', 'strips are square');
+
+    // Resting on a title for a second previews that task.
+    await stack.locator('.stack-tab').first().hover();
+    await stack.waitForSelector('#stack-preview.show', { timeout: 3000 });
+    assert.equal(await stack.locator('#stack-preview h2').textContent(), 'Write the email');
+    await stack.mouse.move(170, 340);
+    await stack.waitForSelector('#stack-preview', { state: 'hidden' });
+
+    // Right-click a strip: Unstack, Copy stack, Unstack all, opening above the strips.
+    await stack.locator('.stack-tab').first().click({ button: 'right' });
+    assert.equal(await stack.locator('#stack-menu').isVisible(), true);
+    assert.equal(await stack.locator('#stack-menu').evaluate(el => Number(getComputedStyle(el).zIndex) > 100), true);
+    await stack.locator('#stack-menu [data-action="copy-stack"]').click();
+    await stack.waitForFunction(() => testState.calls.some(c => c.cmd === 'copy_rich'));
+    assert.match(await stack.evaluate(() => testState.calls.find(c => c.cmd === 'copy_rich').a.html), /^<h2>Write the email<\/h2>.*<h2>Book the room<\/h2>.*<h2>Plan the launch<\/h2>/, 'a stack copies top to bottom');
+    await stack.locator('.stack-tab').first().click({ button: 'right' });
+    await stack.locator('#stack-menu [data-action="unstack"]').click();
+    assert.deepEqual(await stack.evaluate(() => testState.calls.find(c => c.cmd === 'unstack').a), { path: '2', title: 'Write the email', x: null, y: null });
+
+    // A click on a strip brings that task forward; the window then shows it and slides it in.
+    await stack.locator('.stack-tab').last().click();
+    await stack.waitForURL(/task=3/);
+    await stack.locator('.task').first().waitFor();
+    assert.equal(await stack.locator('.title-text').first().textContent(), 'Book the room');
+    assert.equal(new URL(stack.url()).search, '?task=3', 'the address drops the slide flag');
+
+    // ---- the main window ----
+    const main = await context.newPage();
+    main.on('pageerror', e => errors.push(e.message));
+    await main.setViewportSize({ width: 900, height: 600 });
+    await main.goto(url);
+    await main.evaluate(() => localStorage.setItem('sidebar', '1'));
+    await main.reload();
+    await main.locator('#primary-nav button').first().waitFor();
+    await main.waitForFunction(() => [...document.querySelectorAll('#primary-nav .nav-label')].some(el => el.textContent === 'Stickies'));
+    const nav = await main.locator('#primary-nav .nav-label').allTextContents();
+    assert.deepEqual(nav, ['My Desk', 'Today', 'Upcoming', 'All', 'Stickies', 'Completed'], 'Stickies shows under All while sticky notes are open');
+    await main.locator('#primary-nav button', { hasText: 'Stickies' }).click();
+    assert.deepEqual(await main.locator('#open > section > ul > .task > .line .title-text').allTextContents(), ['Plan the launch', 'Write the email']);
+    // The last sticky note closes: the view goes away and the list goes back to All.
+    await main.evaluate(() => { testState.openStickies = []; testState.fire('stickies-changed'); });
+    await main.waitForFunction(() => ![...document.querySelectorAll('#primary-nav .nav-label')].some(el => el.textContent === 'Stickies'));
+    assert.equal(await main.locator('#heading').textContent(), 'Tasks');
+    // Copy All Sticky Notes, from the menu: reading order, each under its title.
+    await main.evaluate(() => testState.fire('menu', 'stickies-copy'));
+    await main.waitForFunction(() => testState.calls.some(c => c.cmd === 'copy_rich'));
+    assert.match(await main.evaluate(() => testState.calls.find(c => c.cmd === 'copy_rich').a.html), /^<h2>Write the email<\/h2>.*<h2>Plan the launch<\/h2>/);
+    assert.match(await main.locator('#notice').textContent(), /2 sticky notes copied/);
+
+    assert.deepEqual(errors, []);
+    console.log('PASS: sticky strip (+, mark, copy, close), rich copy, roll-up, default size, own drag, stacks (strips, preview, menu, copy, unstack, bring forward), Stickies view, Copy All.');
+  } finally {
+    await browser.close();
+  }
+})().catch(e => { console.error(e); process.exit(1); });

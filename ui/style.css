@@ -519,7 +519,7 @@ button:focus-visible, [role="button"]:focus-visible { outline: 2px solid var(--a
 /* The per-app mark, so a TinyTasks sticky note and a TinyNotes one read as different apps on the
    desk: a folded note with a check, in the theme's accent, always showing. TinyNotes' would be
    the same note with lines of text. */
-#app-mark { display: flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin-right: 2px; color: var(--accent); opacity: .7; pointer-events: none; }
+#app-mark { display: flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin-right: 2px; color: var(--accent); opacity: .9; pointer-events: none; }
 #app-mark svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 #handle-title { display: none; }
 

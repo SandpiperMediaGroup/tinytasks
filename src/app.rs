@@ -43,7 +43,8 @@ pub fn run(background: bool) {
             location, pick_folder, open_file, list_note, add_subtask, set_subtask_mode, reorder_subtasks, reorder_tasks, close_note, drag_note, open_about_link,
             open_settings, close_settings, open_basics, close_basics, list_chats, create_list, rename_list, archive_list, delete_list,
             ensure_sidebar_visible, app_info, check_for_updates, get_desk, review_desk, edit_desk_time, add_to_desk, set_work_hours, desk_haptic,
-            crate::menu::sync_menu, crate::menu::show_app_menu, crate::menu::quit_app, crate::appicon::set_app_icon
+            crate::menu::sync_menu, crate::menu::show_app_menu, crate::menu::quit_app, crate::appicon::set_app_icon,
+            get_show_tray, set_show_tray
         ])
         .setup(move |app| {
             launch::clear_quiet_request();
@@ -76,6 +77,7 @@ pub fn run(background: bool) {
                     }
                 })
                 .build(app)?;
+            if !tray_wanted() { set_tray(app.handle(), false); }
 
             if !background {
                 show(app.handle());
@@ -120,6 +122,39 @@ pub fn show(app: &AppHandle) {
         let _ = w.show();
         let _ = w.set_focus();
     }
+}
+
+/// The tray icon can be turned off in Settings. Saved per computer as a marker file in
+/// `~/.tinytasks`, since the tray is built before any window could tell us.
+fn tray_off_file() -> std::path::PathBuf {
+    store::data_dir().join("tray-off")
+}
+
+fn tray_wanted() -> bool {
+    !tray_off_file().exists()
+}
+
+fn set_tray(app: &AppHandle, on: bool) {
+    if let Some(tray) = app.tray_by_id("main") { let _ = tray.set_visible(on); }
+}
+
+#[tauri::command]
+fn get_show_tray() -> bool {
+    tray_wanted()
+}
+
+/// With the tray off, the window still comes back by opening TinyTasks again (the second
+/// launch focuses this one), from the Dock on macOS, or by clicking a notification.
+#[tauri::command]
+fn set_show_tray(app: AppHandle, on: bool) -> Res<()> {
+    let file = tray_off_file();
+    if on {
+        if file.exists() { std::fs::remove_file(&file).map_err(|e| e.to_string())?; }
+    } else {
+        std::fs::write(&file, b"").map_err(|e| e.to_string())?;
+    }
+    set_tray(&app, on);
+    Ok(())
 }
 
 fn badge(count: usize) -> Image<'static> {

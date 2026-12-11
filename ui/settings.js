@@ -6,7 +6,17 @@ const updateSidebar = () => { try { sidebarInput.checked = localStorage.getItem(
 updateSidebar();
 sidebarInput.onchange = () => { try { localStorage.setItem("sidebar", sidebarInput.checked ? "1" : "0"); } catch {} };
 window.addEventListener("storage", e => { if (e.key === "sidebar" || e.key == null) updateSidebar(); });
-if (/Mac/.test(navigator.platform)) settings.classList.add("mac-titlebar");
+if (/Mac/.test(navigator.platform)) {
+  settings.classList.add("mac-titlebar");
+  $("show-tray-label").textContent = "Show icon in the menu bar";
+  $("show-tray-description").textContent = "Shows how many tasks are open. When it’s off, click TinyTasks in the Dock to bring the window back.";
+}
+const trayInput = $("show-tray");
+invoke("get_show_tray").then(on => { trayInput.checked = on; }).catch(() => { trayInput.checked = true; });
+trayInput.onchange = async () => {
+  try { await invoke("set_show_tray", { on: trayInput.checked }); }
+  catch { trayInput.checked = !trayInput.checked; }
+};
 for (const link of settings.querySelectorAll("[data-about-link]")) {
   link.onclick = async e => {
     e.preventDefault();

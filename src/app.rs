@@ -17,6 +17,8 @@ static QUIT_FLUSHED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBo
 
 pub fn run(background: bool) {
     notify::init_process();
+    // Decided before anything can create the task file.
+    let welcome = first_start();
 
     let builder = tauri::Builder::default()
         // Must be first: a second launch just focuses the running app (or does nothing
@@ -48,7 +50,8 @@ pub fn run(background: bool) {
             new_sticky, stickies::open_sticky_notes, crate::clipboard::copy_rich,
             crate::arrange::sticky_paths, crate::arrange::arrange_stickies, crate::arrange::set_stickies_visible, crate::arrange::collapse_note,
             crate::stacks::stack_state, crate::stacks::drag_start, crate::stacks::drag_to, crate::stacks::drag_end, crate::stacks::stack_front, crate::stacks::unstack,
-            crate::appicon::set_app_icon
+            crate::appicon::set_app_icon, crate::assistants::ai_access, crate::assistants::set_ai_access, crate::assistants::set_assistant,
+            open_welcome, close_welcome
         ])
         .setup(move |app| {
             launch::clear_quiet_request();
@@ -91,6 +94,7 @@ pub fn run(background: bool) {
 
             if !background {
                 show(app.handle());
+                if welcome { let _ = welcome_window(app.handle()); }
             }
             // Bring back the sticky notes that were open when TinyTasks last quit.
             let titles: std::collections::HashMap<String, String> = store::load()
@@ -702,6 +706,56 @@ fn open_detail_link(url:String)->Res<()>{
     let scheme=url.split_once(':').map(|(s,_)|s.to_ascii_lowercase()).unwrap_or_default();
     if !LINK_SCHEMES.contains(&scheme.as_str()) || url.chars().any(char::is_control) {return Err("Unsupported link".into());}
     open::that_detached(&url).map_err(|e|e.to_string())
+}
+
+/// Whether this computer should see the first-start window. `~/.tinytasks/welcomed` marks that
+/// it has been shown (or skipped). Someone who already has a task list when this version first
+/// starts is marked done, so updating never brings up the walkthrough.
+fn first_start() -> bool {
+    let marker = store::data_dir().join("welcomed");
+    if marker.exists() { return false; }
+    let (file, chosen) = store::location();
+    if chosen || file.exists() {
+        let _ = std::fs::write(&marker, "");
+        return false;
+    }
+    true
+}
+
+/// The first-start window: a short welcome, pick a look, and AI access. Opening it counts as
+/// seeing it; closing it early skips the rest.
+fn welcome_window(app: &AppHandle) -> Res<()> {
+    let _ = std::fs::write(store::data_dir().join("welcomed"), "");
+    if let Some(window) = app.get_webview_window("welcome") {
+        window.unminimize().map_err(|e| e.to_string())?;
+        window.show().map_err(|e| e.to_string())?;
+        return window.set_focus().map_err(|e| e.to_string());
+    }
+    let builder = tauri::WebviewWindowBuilder::new(app, "welcome", tauri::WebviewUrl::App("welcome.html".into()))
+        .title("Welcome to TinyTasks")
+        .inner_size(600.0, 700.0)
+        .min_inner_size(400.0, 460.0)
+        .center()
+        .disable_drag_drop_handler();
+    #[cfg(target_os = "macos")]
+    let builder = builder
+        .title_bar_style(tauri::TitleBarStyle::Overlay)
+        .hidden_title(true)
+        .traffic_light_position(tauri::LogicalPosition::new(16.0, 25.0));
+    // Windows and Linux: the page draws a slim title bar with its own close button.
+    #[cfg(not(target_os = "macos"))]
+    let builder = builder.decorations(false);
+    builder.build().map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+async fn open_welcome(app: AppHandle) -> Res<()> { welcome_window(&app) }
+
+#[tauri::command]
+fn close_welcome(window: tauri::WebviewWindow) -> Res<()> {
+    if window.label() != "welcome" { return Err("Only the welcome window can be closed here.".into()); }
+    window.close().map_err(|e| e.to_string())
 }
 
 #[tauri::command]

@@ -3,7 +3,7 @@
   "identifier": "main-window",
   "description": "Drag the main, Settings and Basics windows from their compact title bars, and use their own window buttons on Windows and Linux",
   "windows": [
-    "main", "settings", "basics"
+    "main", "settings", "basics", "welcome"
   ],
   "permissions": [
     "core:window:allow-start-dragging",

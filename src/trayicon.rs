@@ -2,7 +2,6 @@
 //! (or a check mark when there's nothing to do). No image files or font deps.
 
 const S: usize = 64;
-const INK: [u8; 3] = [40, 36, 30];
 
 // 3x5 bitmap digits, one row per u8 (low 3 bits, left = 0b100).
 const DIGITS: [[u8; 5]; 10] = [
@@ -13,6 +12,7 @@ const DIGITS: [[u8; 5]; 10] = [
 /// Returns (rgba, width, height).
 pub fn render(count: i64) -> (Vec<u8>, u32, u32) {
     let bg = crate::appicon::sticky();
+    let ink = crate::appicon::ink();
     let mut px = vec![0u8; S * S * 4];
     let put = |px: &mut Vec<u8>, x: usize, y: usize, c: [u8; 3], a: f32| {
         if a <= 0.0 { return; }
@@ -43,7 +43,7 @@ pub fn render(count: i64) -> (Vec<u8>, u32, u32) {
             for x in 0..S {
                 let p = (x as f32 + 0.5, y as f32 + 0.5);
                 let d = segs.iter().map(|&(a, b)| seg_dist(p, a, b)).fold(f32::MAX, f32::min);
-                put(&mut px, x, y, INK, 5.5 - d);
+                put(&mut px, x, y, ink, 5.5 - d);
             }
         }
     } else {
@@ -60,7 +60,7 @@ pub fn render(count: i64) -> (Vec<u8>, u32, u32) {
                     if bits & (4 >> col) != 0 {
                         for dy in 0..scale {
                             for dx in 0..scale {
-                                put(&mut px, gx + col * scale + dx, y0 + row * scale + dy, INK, 1.0);
+                                put(&mut px, gx + col * scale + dx, y0 + row * scale + dy, ink, 1.0);
                             }
                         }
                     }

@@ -149,7 +149,18 @@ button svg {
 
 #workspace { position: relative; display: flex; flex: 1; min-height: 0; }
 main { flex: 1; min-width: 0; overflow-y: auto; padding: 0 0 16px; container-type: inline-size; }
-#sidebar { width: clamp(140px, var(--sidebar-width, 220px), min(400px, 45vw)); flex: none; display: flex; flex-direction: column; overflow-y: auto; padding: 10px 8px 0; border-right: 1px solid var(--line); font-size: 12px; }
+#sidebar { width: clamp(140px, var(--sidebar-width, 220px), min(400px, 45vw)); flex: none; display: flex; flex-direction: column; overflow-y: auto; padding: 10px 8px 0; font-size: 12px; }
+/* The sidebar and the task list have their own surfaces, so a theme can be bicolor. Sidebar rules
+   keep using --ink, --muted and the rest, re-pointed here to the sidebar's colors. Gradients go
+   only on the sidebar and sticky notes, never behind the list. */
+:root { --page-ink: var(--ink); --page-bg: var(--bg); }
+#sidebar {
+  --ink: var(--side-ink); --soft: var(--side-muted); --muted: var(--side-muted); --bg-hover: var(--side-hover);
+  --accent: var(--side-accent); --line: color-mix(in srgb, var(--side-ink) 12%, transparent);
+  background: var(--side-surface); color: var(--ink); border-right: 1px solid var(--line);
+}
+#sidebar input { color: var(--page-ink); background: var(--page-bg); }
+body:not(.sticky-note) > header, body:not(.sticky-note) main { background: var(--list-bg); }
 #sidebar-resizer { position: absolute; z-index: 5; top: 0; bottom: 0; left: calc(clamp(140px, var(--sidebar-width, 220px), min(400px, 45vw)) - 3px); width: 6px; cursor: col-resize; touch-action: none; background: transparent; }
 #sidebar-resizer:focus-visible { outline: 1px solid var(--accent); outline-offset: -2px; }
 body.resizing-sidebar, body.resizing-sidebar * { cursor: col-resize !important; }
@@ -505,7 +516,9 @@ button:focus-visible, [role="button"]:focus-visible { outline: 2px solid var(--a
 .sticky-note .line { cursor: default; }
 .sticky-note .line:hover { background: none; }
 .sticky-note { --bg: var(--note-bg); --bg-hover: var(--note-hover); }
-#note-handle { position: relative; height: 24px; flex: none; cursor: grab; background: color-mix(in srgb, var(--accent) 8%, transparent); }
+/* A sticky note is one color; its strip is the same color a small step darker (or lighter in dark). */
+body.sticky-note { background: var(--note-surface); }
+#note-handle { position: relative; height: 24px; flex: none; cursor: grab; background: var(--note-strip); }
 #note-handle:active { cursor: grabbing; }
 /* The strip: the task's check, + for a new sticky note, then TinyTasks' mark, copy and close at
    the right. Sticky notes and their strips are square everywhere. */
@@ -532,7 +545,7 @@ button:focus-visible, [role="button"]:focus-visible { outline: 2px solid var(--a
 .stack-tab:hover { background: color-mix(in srgb, var(--accent) 22%, var(--note-bg)); }
 .sticky-note #note-handle { box-shadow: 0 -1px 2px rgba(60, 45, 10, .12); }
 #stack-menu { z-index: 1001; }
-body.stacked #note-handle { z-index: 100; background: color-mix(in srgb, var(--accent) 8%, var(--note-bg)); }
+body.stacked #note-handle { z-index: 100; background: linear-gradient(var(--note-strip), var(--note-strip)), var(--note-bg); }
 #stack-tabs:not([hidden]) ~ #note-handle { border-top: 1px solid color-mix(in srgb, var(--ink) 22%, transparent); }
 /* Resting on a title for a second fades in that task over the front one. */
 #stack-preview:not([hidden]) { position: fixed; left: 0; right: 0; bottom: 0; top: calc(var(--stack-h, 0px) + 24px); z-index: 50; background: var(--note-bg); padding: 10px 16px 16px; overflow: hidden; pointer-events: none; opacity: 0; transition: opacity .18s ease-out; }
@@ -621,22 +634,24 @@ body.stack-target::after { content: ""; position: fixed; inset: 0; border: 3px s
 .settings-body { padding: 18px 16px; overflow-y: auto; }
 .settings-body h2 { font-size: 14px; margin: 0 0 3px; font-weight: 650; }
 .settings-description { margin: 0 0 16px; font-size: 12px; color: var(--soft); }
-#themes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 12px; }
-.theme-card { position: relative; cursor: pointer; min-width: 0; }
+#themes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+/* A theme is a card: its app icon, a two-tone preview (sidebar, then list with text and accent), name and description. */
+.theme-card { position: relative; cursor: pointer; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 10px; background: var(--bg-menu); border: 1px solid var(--line); }
+.theme-card:hover { background: var(--bg-hover); }
 .theme-card input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-.theme-preview { position: relative; display: block; height: 76px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); padding: 12px 11px; color: var(--ink); }
-.theme-preview::before { content: ''; display: block; width: 44%; height: 4px; border-radius: 2px; background: var(--soft); margin-bottom: 9px; opacity: .65; }
-.theme-sample { display: flex; align-items: center; gap: 6px; margin: 7px 0; }
-.theme-sample i { display: block; width: 9px; height: 9px; border: 1px solid var(--muted); border-radius: 50%; }
-.theme-sample b { display: block; height: 3px; width: 65%; background: var(--ink); border-radius: 2px; opacity: .55; }
-.theme-sample:last-child i { background: var(--accent); border-color: var(--accent); }
-.theme-sample:last-child b { width: 47%; opacity: .3; }
-.theme-card input:checked + .theme-preview { outline: 2px solid var(--accent); outline-offset: 2px; }
-.theme-card input:focus-visible + .theme-preview { outline: 2px solid var(--ink); outline-offset: 3px; }
-.theme-selected { position: absolute; right: 7px; top: 6px; color: var(--accent); font-size: 13px; visibility: hidden; }
-.theme-card input:checked + .theme-preview .theme-selected { visibility: visible; }
-.theme-name { display: block; font-size: 12px; font-weight: 600; margin-top: 7px; }
-.theme-description { display: block; font-size: 11px; color: var(--soft); margin-top: 1px; }
+/* Selected like the Auto/Light/Dark choice: an accent outline outside the border, so nothing moves. */
+.theme-card:has(input:checked) { outline: 2px solid var(--accent); outline-offset: 1px; }
+.theme-card:has(input:focus-visible) { outline: 2px solid var(--ink); outline-offset: 3px; }
+.theme-icon { width: 32px; height: 32px; flex: none; }
+.theme-preview { flex: none; display: flex; width: 42px; height: 32px; border-radius: 6px; overflow: hidden; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .1); }
+.theme-preview .side { width: 15px; background: var(--side-surface); }
+.theme-preview .page { flex: 1; background: var(--list-bg); display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 0 5px; }
+.theme-preview .page b { height: 3px; border-radius: 2px; background: var(--ink); }
+.theme-preview .page b + b { width: 70%; background: var(--accent); }
+.theme-text { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.theme-name { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; font-size: 13px; font-weight: 600; }
+.theme-kind { font-size: 10.5px; font-weight: 600; padding: 1px 6px; border-radius: 4px; background: var(--bg-hover); color: var(--soft); white-space: nowrap; }
+.theme-description { display: block; font-size: 12px; color: var(--soft); }
 .settings-footnote { font-size: 11px; color: var(--soft); line-height: 1.5; margin: 20px 0 0; }
 .settings-about { margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--line); }
 .settings-section { margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--line); }
@@ -836,10 +851,6 @@ body.stack-target::after { content: ""; position: fixed; inset: 0; border: 3px s
 .settings-about p, #mcp-status { font-size: 13px; line-height: 1.55; margin: 8px 0; }
 .settings-footnote { font-size: 12px; margin-top: 24px; }
 .sidebar-setting { font-size: 14px; }
-#themes { gap: 20px 16px; }
-.theme-preview { height: 84px; }
-.theme-name { font-size: 13px; margin-top: 9px; }
-.theme-description { font-size: 12px; }
 .shortcut-guide summary { font-size: 13px; }
 @keyframes section-flash { from { background: color-mix(in srgb, var(--accent) 14%, transparent); } }
 .section-flash { animation: section-flash 1.2s ease-out; border-radius: 6px; }
@@ -882,3 +893,55 @@ body.stack-target::after { content: ""; position: fixed; inset: 0; border: 3px s
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
+
+/* Snowfall: slow, faint snow over the sidebar, a winter landscape at its foot, and a string of
+   lights along the top of the window, above the task list. Drawn here, no network; still when the system asks for less motion. */
+[data-scene="snowfall"] { --scene-land: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 150'%3E%3Cpath d='M0 98L28 72L50 86L84 54L118 88L150 64L200 94V150H0Z' fill='rgba(220,236,244,.28)'/%3E%3Cpath d='M14 88L7.1 103.3L10.0 103.3L2.4 122L25.6 122L18.0 103.3L20.9 103.3Z M32 98L26.7 109.7L28.9 109.7L23.2 124L40.8 124L35.1 109.7L37.3 109.7Z M58 80L49.8 98.0L53.2 98.0L44.4 120L71.6 120L62.8 98.0L66.2 98.0Z M80 95L74.3 107.6L76.7 107.6L70.5 123L89.5 123L83.3 107.6L85.7 107.6Z M126 85L118.7 101.2L121.7 101.2L113.8 121L138.2 121L130.3 101.2L133.3 101.2Z M146 100L141.1 110.8L143.1 110.8L137.8 124L154.2 124L148.9 110.8L150.9 110.8Z M172 78L163.4 96.9L167.0 96.9L157.7 120L186.3 120L177.0 96.9L180.6 96.9Z M192 93L185.9 106.5L188.4 106.5L181.8 123L202.2 123L195.6 106.5L198.1 106.5Z' fill='%230c2419'/%3E%3Cpath d='M0 122Q50 110 100 120T200 114V150H0Z' fill='%23eef5f8'/%3E%3C/svg%3E"); --scene-lights: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 18'%3E%3Cstyle%3E.t0%7Banimation:t 3.6s ease-in-out infinite%7D.t1%7Banimation:t 4.4s ease-in-out 1.2s infinite%7D.t2%7Banimation:t 5.2s ease-in-out 2.4s infinite%7D%40keyframes t%7B50%25%7Bopacity:.45%7D%7D%40media (prefers-reduced-motion:reduce)%7Bellipse%7Banimation:none%7D%7D%3C/style%3E%3Cpath d='M0 1Q50 14 100 1' fill='none' stroke='%239aa8a2' stroke-width='1'/%3E%3Crect x='15.8' y='4.2' width='2.4' height='2.4' rx='.6' fill='%239aa8a2'/%3E%3Cellipse class='t0' cx='17.0' cy='9.3' rx='2.4' ry='3.4' fill='%23ff5a5a'/%3E%3Crect x='37.8' y='6.7' width='2.4' height='2.4' rx='.6' fill='%239aa8a2'/%3E%3Cellipse class='t1' cx='39.0' cy='11.8' rx='2.4' ry='3.4' fill='%23ffd166'/%3E%3Crect x='59.8' y='6.7' width='2.4' height='2.4' rx='.6' fill='%239aa8a2'/%3E%3Cellipse class='t2' cx='61.0' cy='11.8' rx='2.4' ry='3.4' fill='%235ad18a'/%3E%3Crect x='81.8' y='4.2' width='2.4' height='2.4' rx='.6' fill='%239aa8a2'/%3E%3Cellipse class='t0' cx='83.0' cy='9.3' rx='2.4' ry='3.4' fill='%236fb3ff'/%3E%3C/svg%3E"); }
+[data-scene="snowfall"][data-scheme="dark"] { --scene-land: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 150'%3E%3Cpath d='M0 98L28 72L50 86L84 54L118 88L150 64L200 94V150H0Z' fill='rgba(160,190,210,.18)'/%3E%3Cpath d='M14 88L7.1 103.3L10.0 103.3L2.4 122L25.6 122L18.0 103.3L20.9 103.3Z M32 98L26.7 109.7L28.9 109.7L23.2 124L40.8 124L35.1 109.7L37.3 109.7Z M58 80L49.8 98.0L53.2 98.0L44.4 120L71.6 120L62.8 98.0L66.2 98.0Z M80 95L74.3 107.6L76.7 107.6L70.5 123L89.5 123L83.3 107.6L85.7 107.6Z M126 85L118.7 101.2L121.7 101.2L113.8 121L138.2 121L130.3 101.2L133.3 101.2Z M146 100L141.1 110.8L143.1 110.8L137.8 124L154.2 124L148.9 110.8L150.9 110.8Z M172 78L163.4 96.9L167.0 96.9L157.7 120L186.3 120L177.0 96.9L180.6 96.9Z M192 93L185.9 106.5L188.4 106.5L181.8 123L202.2 123L195.6 106.5L198.1 106.5Z' fill='%2304100a'/%3E%3Cpath d='M0 122Q50 110 100 120T200 114V150H0Z' fill='%23b9cbd6'/%3E%3C/svg%3E"); --scene-lights: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 18'%3E%3Cstyle%3E.t0%7Banimation:t 3.6s ease-in-out infinite%7D.t1%7Banimation:t 4.4s ease-in-out 1.2s infinite%7D.t2%7Banimation:t 5.2s ease-in-out 2.4s infinite%7D%40keyframes t%7B50%25%7Bopacity:.45%7D%7D%40media (prefers-reduced-motion:reduce)%7Bellipse%7Banimation:none%7D%7D%3C/style%3E%3Cpath d='M0 1Q50 14 100 1' fill='none' stroke='%234d5c63' stroke-width='1'/%3E%3Crect x='15.8' y='4.2' width='2.4' height='2.4' rx='.6' fill='%234d5c63'/%3E%3Cellipse class='t0' cx='17.0' cy='9.3' rx='2.4' ry='3.4' fill='%23ff5a5a'/%3E%3Crect x='37.8' y='6.7' width='2.4' height='2.4' rx='.6' fill='%234d5c63'/%3E%3Cellipse class='t1' cx='39.0' cy='11.8' rx='2.4' ry='3.4' fill='%23ffd166'/%3E%3Crect x='59.8' y='6.7' width='2.4' height='2.4' rx='.6' fill='%234d5c63'/%3E%3Cellipse class='t2' cx='61.0' cy='11.8' rx='2.4' ry='3.4' fill='%235ad18a'/%3E%3Crect x='81.8' y='4.2' width='2.4' height='2.4' rx='.6' fill='%234d5c63'/%3E%3Cellipse class='t0' cx='83.0' cy='9.3' rx='2.4' ry='3.4' fill='%236fb3ff'/%3E%3C/svg%3E"); }
+[data-scene="snowfall"] #sidebar {
+  background-image: radial-gradient(circle at 14px 18px, rgba(255,255,255,.32) 1.3px, transparent 1.9px), radial-gradient(circle at 62px 70px, rgba(255,255,255,.26) 1.1px, transparent 1.7px), radial-gradient(circle at 30px 40px, rgba(255,255,255,.16) 1px, transparent 1.5px), var(--scene-land), var(--side-surface);
+  background-size: 90px 90px, 90px 90px, 70px 70px, 100% auto, 100% 100%;
+  background-repeat: repeat, repeat, repeat, no-repeat, no-repeat;
+  background-position: 0 0, 0 0, 0 0, center bottom, 0 0;
+  animation: snowfall 50s linear infinite;
+}
+@keyframes snowfall { to { background-position: 90px 450px, 90px 450px, -70px 350px, center bottom, 0 0; } }
+[data-scene="snowfall"] body:not(.sticky-note) > header { background: var(--scene-lights) 0 0 / 80px 14px repeat-x, var(--list-bg); }
+@media (prefers-reduced-motion: reduce) { [data-scene="snowfall"] #sidebar { animation: none; } }
+
+/* First start: step count, and AI apps (also in Settings > Agents). */
+.step-count { margin: 0 0 14px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.welcome-body #appearance-modes { margin-bottom: 18px; }
+.welcome-body .onboard-actions { gap: 10px; margin-top: 22px; }
+.welcome-body .onboard-actions button:not(.primary) { padding: 6px 12px; border-radius: 7px; border: 1px solid var(--line); background: var(--bg); font-size: 13px; }
+.assistant-list { display: grid; gap: 8px; margin-bottom: 10px; }
+.assistant-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-menu); }
+.assistant-name { font-size: 13.5px; font-weight: 600; }
+.assistant-state { font-size: 12px; color: var(--soft); margin-top: 1px; }
+.assistant-apps { display: grid; gap: 8px; }
+.assistant-apps.off .assistant-row { opacity: .5; }
+.assistant-master { background: none; }
+/* A switch: a checkbox drawn as a sliding pill. */
+.switch { position: relative; flex: none; display: inline-flex; width: 34px; height: 20px; cursor: pointer; }
+.switch input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: inherit; }
+.switch input:disabled { cursor: default; }
+.switch-track { width: 100%; height: 100%; border-radius: 10px; background: var(--line); transition: background .15s; }
+.switch-track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .15s; }
+.switch input:checked + .switch-track { background: var(--accent); }
+.switch input:checked + .switch-track::after { transform: translateX(14px); }
+.switch input:focus-visible + .switch-track { outline: 2px solid var(--ink); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .switch-track, .switch-track::after { transition: none; } }
+.assistant-none { margin: 0; font-size: 13px; line-height: 1.5; color: var(--soft); }
+#assistants-status { font-size: 13px; line-height: 1.5; color: var(--soft); margin: 4px 0 0; }
+.settings-section h3 { font-size: 13px; font-weight: 650; margin: 20px 0 0; }
+
+/* ---- The first-start window: roomy, like Settings ---- */
+.welcome-body { flex: 1; min-height: 0; overflow-y: auto; padding: 28px 44px 40px; }
+.welcome-body h2 { margin: 0 0 8px; font-size: 22px; font-weight: 650; letter-spacing: -.01em; }
+.welcome-body .onboard-sub { margin: 0 0 22px; color: var(--soft); font-size: 14px; line-height: 1.55; }
+.welcome-icon { display: block; width: 56px; height: 56px; margin: 4px 0 18px; }
+.onboard-actions { display: flex; justify-content: flex-end; }
+.welcome-body button.primary, .welcome-body .onboard-actions button { padding: 8px 16px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font-size: 13.5px; }
+.welcome-body button.primary { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.welcome-body button:hover { filter: brightness(.97); }
+@media (max-width: 420px) { #themes { grid-template-columns: minmax(0, 1fr); } }

@@ -8,21 +8,45 @@ use tauri::image::Image;
 use tauri::{AppHandle, Manager};
 
 /// One icon per theme, as drawn by scripts/make_icons.py.
-const ICONS: [(&str, &[u8]); 5] = [
+const ICONS: [(&str, &[u8]); 12] = [
     ("parchment", include_bytes!("../icons/themes/parchment.png")),
     ("midnight", include_bytes!("../icons/themes/midnight.png")),
     ("forest", include_bytes!("../icons/themes/forest.png")),
     ("solarized", include_bytes!("../icons/themes/solarized.png")),
     ("paper", include_bytes!("../icons/themes/paper.png")),
+    ("newsprint", include_bytes!("../icons/themes/newsprint.png")),
+    ("harbor", include_bytes!("../icons/themes/harbor.png")),
+    ("dusk", include_bytes!("../icons/themes/dusk.png")),
+    ("graphite", include_bytes!("../icons/themes/graphite.png")),
+    ("seaglass", include_bytes!("../icons/themes/seaglass.png")),
+    ("tomato", include_bytes!("../icons/themes/tomato.png")),
+    ("snowfall", include_bytes!("../icons/themes/snowfall.png")),
 ];
 
-/// The sticky color per theme. Keep in step with THEMES in scripts/make_icons.py.
-pub const STICKY: [(&str, [u8; 3]); 5] = [
+/// The icon's color per theme (the first color of a gradient). Keep in step with THEMES in scripts/make_icons.py.
+pub const STICKY: [(&str, [u8; 3]); 12] = [
     ("parchment", [255, 214, 92]),
     ("midnight", [183, 169, 244]),
     ("forest", [175, 208, 154]),
     ("solarized", [127, 203, 196]),
     ("paper", [241, 241, 239]),
+    ("newsprint", [232, 38, 27]),
+    ("harbor", [20, 40, 74]),
+    ("dusk", [255, 201, 168]),
+    ("graphite", [43, 50, 60]),
+    ("seaglass", [159, 227, 214]),
+    ("tomato", [216, 64, 43]),
+    ("snowfall", [31, 90, 67]),
+];
+
+/// The glyph's color where it isn't the usual dark ink (dark or saturated stickies), so the
+/// tray count stays readable. Keep in step with THEMES in scripts/make_icons.py.
+const INK: [(&str, [u8; 3]); 5] = [
+    ("newsprint", [255, 255, 255]),
+    ("harbor", [255, 160, 112]),
+    ("graphite", [106, 173, 255]),
+    ("tomato", [255, 247, 234]),
+    ("snowfall", [255, 255, 255]),
 ];
 
 static CURRENT: Mutex<Option<String>> = Mutex::new(None);
@@ -37,6 +61,12 @@ pub fn theme() -> String {
 pub fn sticky() -> [u8; 3] {
     let t = theme();
     STICKY.iter().find(|(id, _)| *id == t).map(|(_, c)| *c).unwrap_or(STICKY[0].1)
+}
+
+/// The ink for the tray's count and check on the current theme's sticky color.
+pub fn ink() -> [u8; 3] {
+    let t = theme();
+    INK.iter().find(|(id, _)| *id == t).map(|(_, c)| *c).unwrap_or([40, 36, 30])
 }
 
 fn png(theme: &str) -> &'static [u8] {

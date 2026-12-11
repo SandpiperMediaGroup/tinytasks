@@ -6,7 +6,8 @@
     "main",
     "settings",
     "note-*",
-    "basics"
+    "basics",
+    "welcome"
   ],
   "permissions": [
     "core:default"

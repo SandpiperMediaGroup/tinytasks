@@ -46,7 +46,8 @@ pub fn run(background: bool) {
             crate::menu::sync_menu, crate::menu::show_app_menu, crate::menu::quit_app,
             new_sticky, stickies::open_sticky_notes, crate::clipboard::copy_rich,
             crate::arrange::sticky_paths, crate::arrange::arrange_stickies, crate::arrange::set_stickies_visible, crate::arrange::collapse_note,
-            crate::stacks::stack_state, crate::stacks::drag_start, crate::stacks::drag_to, crate::stacks::drag_end, crate::stacks::stack_front, crate::stacks::unstack
+            crate::stacks::stack_state, crate::stacks::drag_start, crate::stacks::drag_to, crate::stacks::drag_end, crate::stacks::stack_front, crate::stacks::unstack,
+            crate::appicon::set_app_icon
         ])
         .setup(move |app| {
             launch::clear_quiet_request();
@@ -156,6 +157,11 @@ pub fn show(app: &AppHandle) {
 fn badge(count: usize) -> Image<'static> {
     let (rgba, w, h) = trayicon::render(count as i64);
     Image::new_owned(rgba, w, h)
+}
+
+/// Redraw the tray after a theme change (its sticky follows the theme).
+pub fn refresh_badge(app: &AppHandle) {
+    if let Ok(list) = store::load() { update_badge(app, &list); }
 }
 
 /// Refresh the tray icon, tooltip and window title with the open count.

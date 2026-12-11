@@ -2,6 +2,11 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app;
+mod arrange;
+mod clipboard;
+mod layers;
+mod stacks;
+mod stickies;
 mod store;
 mod agent_state;
 mod questions;

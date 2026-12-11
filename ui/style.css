@@ -499,8 +499,60 @@ button:focus-visible, [role="button"]:focus-visible { outline: 2px solid var(--a
 .sticky-note { --bg: var(--note-bg); --bg-hover: var(--note-hover); }
 #note-handle { position: relative; height: 24px; flex: none; cursor: grab; background: color-mix(in srgb, var(--accent) 8%, transparent); }
 #note-handle:active { cursor: grabbing; }
-#close-note { position: absolute; top: 2px; right: 4px; width: 20px; height: 20px; border-radius: 0; opacity: .4; }
-#close-note svg { width: 14px; height: 14px; }
+/* The strip: the task's check, + for a new sticky note, then TinyTasks' mark, copy and close at
+   the right. Sticky notes and their strips are square everywhere. */
+#new-sticky { position: absolute; top: 2px; left: 32px; width: 20px; height: 20px; border-radius: 0; opacity: .4; }
+#new-sticky svg { width: 14px; height: 14px; }
+#note-handle .handle-tools { position: absolute; top: 2px; right: 4px; display: flex; align-items: center; gap: 2px; }
+#note-handle .handle-tools .icon { width: 20px; height: 20px; border-radius: 0; opacity: .4; }
+#note-handle .handle-tools svg { width: 14px; height: 14px; }
+#copy-sticky .ok, #copy-sticky.done svg:not(.ok) { display: none; }
+#copy-sticky.done .ok { display: block; }
+/* The per-app mark, so a TinyTasks sticky note and a TinyNotes one read as different apps on the
+   desk: a folded note with a check, in the theme's accent, always showing. TinyNotes' would be
+   the same note with lines of text. */
+#app-mark { display: flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin-right: 2px; color: var(--accent); opacity: .7; pointer-events: none; }
+#app-mark svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#handle-title { display: none; }
+
+/* Stacks: the tasks behind the front one, as title strips above it. A thin edge along the top
+   of each strip tells the levels apart; each runs a little under the one in front of it. */
+#stack-tabs:not([hidden]) { flex: none; display: flex; flex-direction: column; }
+.stack-tab { all: unset; box-sizing: border-box; height: 38px; margin-bottom: -8px; padding: 0 10px 8px; font-size: 13px; font-weight: 600; line-height: 30px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: default; background: color-mix(in srgb, var(--ink) 7%, var(--note-bg)); border-top: 1px solid color-mix(in srgb, var(--ink) 22%, transparent); box-shadow: 0 -1px 2px rgba(60, 45, 10, .12); position: relative; }
+.stack-tab:nth-child(even) { background: color-mix(in srgb, var(--ink) 4%, var(--note-bg)); }
+.stack-tab:first-child { border-top: 0; }
+.stack-tab:hover { background: color-mix(in srgb, var(--accent) 22%, var(--note-bg)); }
+.sticky-note #note-handle { box-shadow: 0 -1px 2px rgba(60, 45, 10, .12); }
+#stack-menu { z-index: 1001; }
+body.stacked #note-handle { z-index: 100; background: color-mix(in srgb, var(--accent) 8%, var(--note-bg)); }
+#stack-tabs:not([hidden]) ~ #note-handle { border-top: 1px solid color-mix(in srgb, var(--ink) 22%, transparent); }
+/* Resting on a title for a second fades in that task over the front one. */
+#stack-preview:not([hidden]) { position: fixed; left: 0; right: 0; bottom: 0; top: calc(var(--stack-h, 0px) + 24px); z-index: 50; background: var(--note-bg); padding: 10px 16px 16px; overflow: hidden; pointer-events: none; opacity: 0; transition: opacity .18s ease-out; }
+#stack-preview.show { opacity: 1; }
+#stack-preview h2 { margin: 0 0 10px; font-size: 18px; font-weight: 600; }
+#stack-preview .preview-body { font-size: 14px; line-height: 1.45; color: var(--ink); }
+#stack-preview .preview-body :first-child { margin-top: 0; }
+#stack-preview .preview-body ul { padding-left: 20px; }
+#stack-preview .preview-subtasks { list-style: none; padding-left: 0; }
+#stack-preview .preview-subtasks li::before { content: "☐ "; color: var(--muted); }
+#stack-preview .preview-subtasks li.done { color: var(--muted); text-decoration: line-through; }
+#stack-preview .preview-subtasks li.done::before { content: "☑ "; }
+/* Switching tasks in a stack: the new front task slides up into place. */
+main.stack-swap { animation: stack-swap .2s ease-out; }
+@keyframes stack-swap { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+#size-reset:not([hidden]) { position: fixed; right: 0; bottom: 0; width: 18px; height: 18px; z-index: 60; }
+#size-reset:hover { background: linear-gradient(135deg, transparent 50%, color-mix(in srgb, var(--ink) 18%, transparent) 50%); }
+.sticky-note.collapsed #size-reset { display: none; }
+/* While another sticky note is dragged over this one, an outline says letting go stacks it. */
+body.stack-target::after { content: ""; position: fixed; inset: 0; border: 3px solid var(--accent); pointer-events: none; z-index: 1000; }
+/* Rolled up: only the strip, with the task's title in it. */
+.sticky-note.collapsed { overflow: hidden; }
+.sticky-note.collapsed #note-handle { height: 28px; display: flex; align-items: center; }
+.sticky-note.collapsed #handle-title { display: block; padding: 0 76px 0 56px; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink); pointer-events: none; }
+.sticky-note.collapsed #note-handle .handle-tools, .sticky-note.collapsed #new-sticky { top: 4px; }
+.sticky-note.collapsed #note-complete { top: 5px; }
+.sticky-note.collapsed #note-handle ~ :not(#note-handle) { display: none !important; }
+@media (prefers-reduced-motion: reduce) { main.stack-swap { animation: none; } #stack-preview:not([hidden]) { transition: none; } }
 .sticky-note .sub, .sticky-note .time,
 .sticky-note .row-status > .prio, .sticky-note .preview, .sticky-note .subtasks-head { display: none; }
 .sticky-note .subtasks:not(:has(.subtask)) { display: none; }
@@ -547,7 +599,7 @@ button:focus-visible, [role="button"]:focus-visible { outline: 2px solid var(--a
 /* Reserve the space; controls also appear for keyboard users and stay visible on touch. */
 @media (hover: hover) and (pointer: fine) {
   .group-chevron, .subtasks-head > .mode-chip, .subtasks-head > .add-subtask { opacity: 0; }
-  .sticky-note:hover #close-note, #note-handle:focus-within #close-note { opacity: 1; }
+  .sticky-note:hover #note-handle .icon, #note-handle:focus-within .icon { opacity: 1; }
   .group-head:hover .group-chevron, .group-head:focus-visible .group-chevron,
   .subtasks-head:hover > .mode-chip, .subtasks-head:hover > .add-subtask,
   .subtasks-head:focus-within > .mode-chip, .subtasks-head:focus-within > .add-subtask { opacity: 1; }

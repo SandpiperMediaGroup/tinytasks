@@ -60,7 +60,8 @@ Task lists, ordered subtasks, and quiet task menus. These previews use sample ta
 
 Choose **Parchment, Solarized, Paper, Forest, or Midnight**, then choose **Auto, Light, or Dark**
 independently. Every theme supports both appearances. Auto follows your computer; changes update
-both your task list and sticky notes. Settings opens in its own window and includes a keyboard
+both your task list and sticky notes. The app icon, a folded sticky note like TinyNotes', takes the
+theme's color in the Dock, taskbar and tray while TinyTasks runs. Settings opens in its own window and includes a keyboard
 shortcut guide, creator credits, and links to this repository and TimeCal.
 
 | Settings | Solarized sticky note |

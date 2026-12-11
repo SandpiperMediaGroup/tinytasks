@@ -1,8 +1,7 @@
-//! Draws the tray icon: a yellow sticky square showing the open-task count
+//! Draws the tray icon: a sticky square in the theme's color showing the open-task count
 //! (or a check mark when there's nothing to do). No image files or font deps.
 
 const S: usize = 64;
-const BG: [u8; 3] = [255, 214, 92];
 const INK: [u8; 3] = [40, 36, 30];
 
 // 3x5 bitmap digits, one row per u8 (low 3 bits, left = 0b100).
@@ -13,6 +12,7 @@ const DIGITS: [[u8; 5]; 10] = [
 
 /// Returns (rgba, width, height).
 pub fn render(count: i64) -> (Vec<u8>, u32, u32) {
+    let bg = crate::appicon::sticky();
     let mut px = vec![0u8; S * S * 4];
     let put = |px: &mut Vec<u8>, x: usize, y: usize, c: [u8; 3], a: f32| {
         if a <= 0.0 { return; }
@@ -32,7 +32,7 @@ pub fn render(count: i64) -> (Vec<u8>, u32, u32) {
             let qx = (cx - S as f32 / 2.0).abs() - (S as f32 / 2.0 - m - r);
             let qy = (cy - S as f32 / 2.0).abs() - (S as f32 / 2.0 - m - r);
             let d = qx.max(0.0).hypot(qy.max(0.0)) + qx.max(qy).min(0.0) - r;
-            put(&mut px, x, y, BG, 0.5 - d);
+            put(&mut px, x, y, bg, 0.5 - d);
         }
     }
 

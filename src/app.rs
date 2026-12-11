@@ -43,7 +43,7 @@ pub fn run(background: bool) {
             location, pick_folder, open_file, list_note, add_subtask, set_subtask_mode, reorder_subtasks, reorder_tasks, close_note, drag_note, open_about_link,
             open_settings, close_settings, open_basics, close_basics, list_chats, create_list, rename_list, archive_list, delete_list,
             ensure_sidebar_visible, app_info, check_for_updates, get_desk, review_desk, edit_desk_time, add_to_desk, set_work_hours, desk_haptic,
-            crate::menu::sync_menu, crate::menu::show_app_menu, crate::menu::quit_app
+            crate::menu::sync_menu, crate::menu::show_app_menu, crate::menu::quit_app, crate::appicon::set_app_icon
         ])
         .setup(move |app| {
             launch::clear_quiet_request();
@@ -125,6 +125,11 @@ pub fn show(app: &AppHandle) {
 fn badge(count: usize) -> Image<'static> {
     let (rgba, w, h) = trayicon::render(count as i64);
     Image::new_owned(rgba, w, h)
+}
+
+/// Redraw the tray after a theme change (its sticky follows the theme).
+pub fn refresh_badge(app: &AppHandle) {
+    if let Ok(list) = store::load() { update_badge(app, &list); }
 }
 
 /// Refresh the tray icon, tooltip and window title with the open count.

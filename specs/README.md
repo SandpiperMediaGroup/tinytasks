@@ -16,7 +16,7 @@ observations and version evidence are in [baseline.md](baseline.md).
   2026-11-19, used to initialize this repository. Its pinned source commit is
   `980b3d027f4bd7958c35f97f618d854b41320e3f`.
 - The computer's installed `specify` CLI was updated from `0.16.1.dev0` to `1.4.3` and verified
-  at `/Users/evanolson/.local/bin/specify`.
+  at `~/.local/bin/specify`.
 - Initial [project constitution](../.specify/memory/constitution.md): version 1.0.0, derived
   from existing product/storage behavior and the user's feedback.
 - Working branch: `codex/usability-agent-specs`. Runtime dependencies and application code

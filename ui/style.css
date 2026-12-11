@@ -155,7 +155,7 @@ main { flex: 1; min-width: 0; overflow-y: auto; padding: 0 0 16px; container-typ
    keep using --ink, --muted and the rest, re-pointed here to the sidebar's colors. Gradients go
    only on the sidebar and sticky notes, never behind the list. */
 :root { --page-ink: var(--ink); --page-bg: var(--bg); }
-#sidebar, body.with-sidebar .head-side {
+#sidebar {
   --ink: var(--side-ink); --soft: var(--side-muted); --muted: var(--side-muted); --bg-hover: var(--side-hover);
   --accent: var(--side-accent); --line: color-mix(in srgb, var(--side-ink) 12%, transparent);
   background: var(--side-surface); color: var(--ink); border-right: 1px solid var(--line);
@@ -164,14 +164,21 @@ main { flex: 1; min-width: 0; overflow-y: auto; padding: 0 0 16px; container-typ
 /* The sidebar's color runs up through the title bar: the header's first stretch is the sidebar's
    own top, with the window buttons, the menu button and the sidebar button on it. The view
    title starts over the list, lined up with its rows. Without the sidebar the header is as before. */
+/* The app hides the sidebar below 720px; the same media query here keeps the header in step on
+   the very frame a resize crosses it, before the app's own change handler runs. */
 .head-side { display: contents; }
+@media (min-width: 720px) {
 body.with-sidebar .head-side {
+  --ink: var(--side-ink); --soft: var(--side-muted); --muted: var(--side-muted); --bg-hover: var(--side-hover);
+  --accent: var(--side-accent); --line: color-mix(in srgb, var(--side-ink) 12%, transparent);
+  background: var(--side-surface); color: var(--ink); border-right: 1px solid var(--line);
   display: flex; align-items: center; gap: var(--head-gap); flex: none; align-self: stretch;
   width: clamp(140px, var(--sidebar-width, 220px), min(400px, 45vw));
   margin: calc(-1 * var(--head-top)) calc(16px - var(--head-gap)) calc(-1px - var(--head-bottom)) calc(-1 * var(--head-left));
   padding-left: var(--head-left);
 }
 body.with-sidebar #view-title { margin-left: 0; }
+}
 body:not(.sticky-note) > header, body:not(.sticky-note) main { background: var(--list-bg); }
 #sidebar-resizer { position: absolute; z-index: 5; top: 0; bottom: 0; left: calc(clamp(140px, var(--sidebar-width, 220px), min(400px, 45vw)) - 3px); width: 6px; cursor: col-resize; touch-action: none; background: transparent; }
 #sidebar-resizer:focus-visible { outline: 1px solid var(--accent); outline-offset: -2px; }

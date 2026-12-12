@@ -68,8 +68,9 @@ function installMock() {
     note.on('pageerror', e => errors.push(e.message));
     await note.goto(`${url}?task=1`);
     await note.locator('.task').first().waitFor();
-    for (const id of ['#new-sticky', '#copy-sticky', '#close-note']) assert.equal(await note.locator(id).isVisible(), true, `${id} shows on the strip`);
-    const [plus, copy, close] = await Promise.all(['#new-sticky', '#copy-sticky', '#close-note'].map(id => note.locator(id).boundingBox()));
+    for (const id of ['#new-sticky', '#sticky-color', '#close-note']) assert.equal(await note.locator(id).isVisible(), true, `${id} shows on the strip`);
+    assert.equal(await note.locator('#note-handle #copy-sticky').count(), 0, 'copy is in the ⋯, not on the strip');
+    const [plus, copy, close] = await Promise.all(['#new-sticky', '#sticky-color', '#close-note'].map(id => note.locator(id).boundingBox()));
     assert.ok(plus.x < 80, '+ sits at the left, beside the check');
     assert.ok(copy.x < close.x && close.x + close.width <= 220, 'copy, then close, at the right');
     assert.equal(await note.locator('#app-mark').count(), 0, 'no app mark: the small size says TinyTasks');
@@ -81,8 +82,11 @@ function installMock() {
     const made = await note.evaluate(() => testState.calls.find(c => c.cmd === 'new_sticky'));
     assert.deepEqual(made.a, { chat: 'Launch' }, '+ makes a task in the same list');
 
+    await note.locator('#sticky-color').click();
     await note.locator('#copy-sticky').click();
     await note.waitForSelector('#copy-sticky.done');
+    assert.equal(await note.locator('#copy-sticky span').textContent(), 'Copied');
+    await note.waitForFunction(() => document.querySelector('#sticky-menu').hidden);
     const copied = await note.evaluate(() => testState.calls.find(c => c.cmd === 'copy_rich').a);
     assert.match(copied.html, /^<h2>Plan the launch<\/h2><p>Draft the <a href="https:\/\/example.com\/brief">brief<\/a>.<br>Then review.<\/p>/);
     assert.match(copied.html, /<s>☑ Pick a date<\/s>.*☐ Invite the team/);

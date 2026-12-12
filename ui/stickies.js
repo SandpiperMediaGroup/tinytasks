@@ -110,10 +110,12 @@ if (noteId != null) {
   document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("sticky-menu").hidden) { closeColors(); $("sticky-color")?.focus(); } });
   $("copy-sticky").onclick = async () => {
     if (!await copyTasks([noteId])) return;
-    const b = $("copy-sticky");
+    // Copy is in the strip's ⋯: it says Copied for a moment, then the menu closes.
+    const b = $("copy-sticky"), label = b.querySelector("span");
     b.classList.add("done");
+    label.textContent = "Copied";
     clearTimeout(b.timer);
-    b.timer = setTimeout(() => b.classList.remove("done"), 1200);
+    b.timer = setTimeout(() => { closeColors(); b.classList.remove("done"); label.textContent = "Copy task"; }, 700);
   };
   // Double-click the bottom-right corner: back to the default size.
   $("size-reset").hidden = false;

@@ -49,9 +49,9 @@ pub fn run(background: bool) {
             crate::menu::sync_menu, crate::menu::show_app_menu, crate::menu::quit_app,
             new_sticky, stickies::open_sticky_notes, crate::clipboard::copy_rich,
             crate::arrange::sticky_paths, crate::arrange::arrange_stickies, crate::arrange::set_stickies_visible, crate::arrange::collapse_note,
-            crate::stacks::stack_state, crate::stacks::drag_start, crate::stacks::drag_to, crate::stacks::drag_end, crate::stacks::stack_front, crate::stacks::unstack,
+            crate::stacks::stack_state, crate::stacks::drag_start, crate::stacks::drag_to, crate::stacks::drag_end, crate::stacks::drag_has_target, crate::stacks::stack_front, crate::stacks::unstack,
             crate::appicon::set_app_icon, crate::assistants::ai_access, crate::assistants::set_ai_access, crate::assistants::set_assistant,
-            open_welcome, close_welcome
+            open_welcome, close_welcome, quit_flushed
         ])
         .setup(move |app| {
             launch::clear_quiet_request();
@@ -123,9 +123,11 @@ pub fn run(background: bool) {
                     if let Some(w) = this() { stickies::remember(&w); }
                 }
                 WindowEvent::Destroyed if sticky => {
+                    quit_window_gone(window.label());
                     stickies::closed(window.label());
                     stickies::changed(window.app_handle());
                 }
+                WindowEvent::Destroyed => quit_window_gone(window.label()),
                 WindowEvent::Focused(true) => crate::layers::focused(window.app_handle(), window.label()),
                 _ => {}
             }
@@ -137,12 +139,7 @@ pub fn run(background: bool) {
             // typed but not yet saved, such as a task title still being edited.
             tauri::RunEvent::ExitRequested { api, .. } if !QUIT_FLUSHED.swap(true, std::sync::atomic::Ordering::SeqCst) => {
                 api.prevent_exit();
-                let _ = _app.emit("flush-before-quit", ());
-                let app = _app.clone();
-                std::thread::spawn(move || {
-                    std::thread::sleep(Duration::from_millis(400));
-                    app.exit(0);
-                });
+                flush_then_quit(_app.clone());
             }
             // However we exit (tray, Cmd+Q, logoff), tell agents we're gone so they relaunch us.
             tauri::RunEvent::Exit => launch::stopped(),
@@ -150,6 +147,61 @@ pub fn run(background: bool) {
             tauri::RunEvent::Reopen { .. } => show(_app),
             _ => {}
         });
+}
+
+/// Windows that may hold unsaved typing, and haven't yet said they saved it, while quitting.
+static QUIT_WAITING: std::sync::Mutex<Option<QuitWait>> = std::sync::Mutex::new(None);
+
+#[derive(Default)]
+struct QuitWait { waiting: HashSet<String>, failed: Option<String> }
+
+/// Before quitting (tray, menu, Cmd+Q), every task window saves what was typed but not yet saved,
+/// such as a title still being edited, and says whether it could. Quitting waits for all of them.
+/// If one couldn't save, the quit stops and that window comes forward with its text still in it.
+/// A window that never answers (hung) doesn't keep TinyTasks open forever.
+fn flush_then_quit(app: AppHandle) {
+    let waiting: HashSet<String> = app.webview_windows().into_keys().filter(|l| l == "main" || stickies::is_sticky(l)).collect();
+    if let Ok(mut q) = QUIT_WAITING.lock() { *q = Some(QuitWait { waiting, failed: None }); }
+    let _ = app.emit("flush-before-quit", ());
+    std::thread::spawn(move || {
+        let deadline = std::time::Instant::now() + Duration::from_secs(15);
+        loop {
+            std::thread::sleep(Duration::from_millis(50));
+            let state = QUIT_WAITING.lock().ok().and_then(|q| q.as_ref().map(|w| (w.waiting.is_empty(), w.failed.clone())));
+            let Some((done, failed)) = state else { return };
+            if let Some(label) = failed {
+                // Stay open: the next quit asks every window again.
+                if let Ok(mut q) = QUIT_WAITING.lock() { *q = None; }
+                QUIT_FLUSHED.store(false, std::sync::atomic::Ordering::SeqCst);
+                if let Some(w) = app.get_webview_window(&label) {
+                    let _ = w.unminimize();
+                    let _ = w.show();
+                    let _ = w.set_focus();
+                }
+                return;
+            }
+            if done || std::time::Instant::now() >= deadline { break; }
+        }
+        app.exit(0);
+    });
+}
+
+/// A window that closed while quitting has nothing left to save.
+fn quit_window_gone(label: &str) {
+    if let Ok(mut q) = QUIT_WAITING.lock() {
+        if let Some(wait) = q.as_mut() { wait.waiting.remove(label); }
+    }
+}
+
+/// A window's answer to `flush-before-quit`: whether everything typed in it is saved.
+#[tauri::command]
+fn quit_flushed(window: tauri::WebviewWindow, saved: bool) {
+    if let Ok(mut q) = QUIT_WAITING.lock() {
+        if let Some(wait) = q.as_mut() {
+            wait.waiting.remove(window.label());
+            if !saved && wait.failed.is_none() { wait.failed = Some(window.label().to_string()); }
+        }
+    }
 }
 
 pub fn show(app: &AppHandle) {
@@ -406,16 +458,27 @@ fn add_task(app: AppHandle, title: String, mydesk: bool, chat: Option<String>, d
     reply(&app)
 }
 
+/// The error for an edit whose starting text changed meanwhile (the window looks for it).
+const EDIT_CONFLICT: &str = "Changed somewhere else while you were editing.";
+
 /// The user rewording a task or its details (any task, agents' included).
+///
+/// `expected` is the title or details as they were when editing began. If that text changed
+/// somewhere else meanwhile (an agent, another window, another computer), nothing is saved and
+/// the edit gets a conflict to settle, rather than silently replacing the newer text.
 #[tauri::command]
-fn edit_task(app: AppHandle, id: i64, title: Option<String>, details: Option<String>, chat: Option<String>, expected_source: Option<serde_json::Value>) -> Res<Vec<Task>> {
+fn edit_task(app: AppHandle, id: i64, title: Option<String>, details: Option<String>, chat: Option<String>, expected_source: Option<serde_json::Value>, expected: Option<String>) -> Res<Vec<Task>> {
     let title = title.as_deref().map(str::trim);
     if title.is_some_and(str::is_empty) {
         return Err("A task needs a title.".into());
     }
     let changes = store::Changes { title, details: details.as_deref(), chat: chat.as_deref(), ..Default::default() };
     store::change(|l| {
-        if l.get(id).is_none() { return Err("That task is gone.".into()); }
+        let Some(current) = l.get(id) else { return Err("That task is gone.".into()) };
+        if let Some(expected) = &expected {
+            let now = if title.is_some() { &current.title } else { &current.details };
+            if now != expected { return Err(EDIT_CONFLICT.into()); }
+        }
         if let Some(expected) = &expected_source {
             let task=l.get(id).unwrap();
             if expected["chat"]!=task.chat || expected["parent_id"]!=serde_json::json!(task.parent_id) || expected["done_at"]!=serde_json::json!(task.done_at) {return Err("Task changed during dragging. Try again.".into());}

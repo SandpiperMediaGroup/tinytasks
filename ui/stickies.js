@@ -126,13 +126,21 @@ function dragSticky(e) {
     if (frame) return;
     frame = requestAnimationFrame(() => { frame = 0; const d = last; started.then(() => invoke("drag_to", d)).catch(() => {}); });
   };
-  const up = () => {
+  const up = async () => {
     el.removeEventListener("pointermove", move);
     el.removeEventListener("pointerup", up);
     el.removeEventListener("pointercancel", up);
     cancelAnimationFrame(frame);
     const d = last;
-    started.then(() => d && invoke("drag_to", d)).then(() => invoke("drag_end")).catch(() => {});
+    try {
+      await started;
+      if (d) await invoke("drag_to", d);
+      // Dropped on another note, this window closes and its task joins that stack. Save what's
+      // being typed first; if it can't be saved, the note is only moved, with the text kept.
+      let stack = true;
+      if (editingId != null && await invoke("drag_has_target")) stack = await finishEditing(true);
+      await invoke("drag_end", { stack });
+    } catch {}
   };
   el.addEventListener("pointermove", move);
   el.addEventListener("pointerup", up);
@@ -200,7 +208,7 @@ async function loadStack(changed) {
   }
   if (changed && stickyStack.length !== before) fitStack(before);
   // Another task came to the front (dropped on this one, or this one left the stack).
-  if (changed && s?.front && Number(s.front) !== noteId) { location.replace(`index.html?task=${Number(s.front)}&swap=1`); return; }
+  if (changed && s?.front && Number(s.front) !== noteId) { showFront(`index.html?task=${Number(s.front)}&swap=1`); return; }
   await renderStack();
   // A restored stack's window already has room for its strips; it only needs its minimum size.
   if (!changed && stickyStack.length && !document.body.classList.contains("collapsed")) fitStack(stickyStack.length);
@@ -248,6 +256,15 @@ function tabDown(e) {
   dragSticky(e);
 }
 
+/** Reloads on another task once what's being typed here is saved (or cancelled), never before. */
+async function showFront(url) {
+  if (editingId != null && !await finishEditing?.(true)) {
+    afterEditing.push(() => location.replace(url));
+    return;
+  }
+  location.replace(url);
+}
+
 async function bringForward(id) {
   endPreview();
   if (editingId != null && !await finishEditing?.(true)) return;
@@ -285,6 +302,7 @@ function endPreview() {
 }
 
 async function unstackTask(id) {
+  if (editingId != null && !await finishEditing?.(true)) return;
   const all = await allTasks().catch(() => []);
   const title = all.find(t => t.id === Number(id))?.title || "Task";
   try { await invoke("unstack", { path: String(id), title, x: null, y: null }); } catch (err) { notice(String(err)); }
@@ -292,6 +310,7 @@ async function unstackTask(id) {
 }
 
 async function unstackAll() {
+  if (editingId != null && !await finishEditing?.(true)) return;
   const all = await allTasks().catch(() => []);
   for (const id of [...stickyStack]) {
     const title = all.find(t => t.id === Number(id))?.title || "Task";

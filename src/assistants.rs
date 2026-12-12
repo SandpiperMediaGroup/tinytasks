@@ -12,13 +12,41 @@ type Res<T> = Result<T, String>;
 
 const OFF_MESSAGE: &str = "AI access to TinyTasks is turned off. The user can turn it on in TinyTasks Settings › Agents.";
 
-/// Whether AI apps may use the tasks at all. Off is stored as `~/.tinytasks/ai-access` = "off".
-pub fn access_on() -> bool {
-    std::fs::read_to_string(crate::store::data_dir().join("ai-access")).map(|s| s.trim() != "off").unwrap_or(true)
+fn access_file() -> PathBuf {
+    crate::store::data_dir().join("ai-access")
 }
 
-/// What the MCP server says instead of running a tool while access is off.
-pub fn off_message() -> &'static str { OFF_MESSAGE }
+/// Whether AI apps may use the tasks at all, stored as `~/.tinytasks/ai-access`: no file means
+/// on (the default), "off" means off. Anything else (a file that can't be read, is empty, cut
+/// short or says something else) is an error, and callers treat an error as off: access is
+/// never granted because the setting couldn't be read.
+pub fn access_state() -> Res<bool> {
+    access_state_in(&access_file())
+}
+
+fn access_state_in(path: &Path) -> Res<bool> {
+    match std::fs::read_to_string(path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(true),
+        Err(e) => Err(format!("TinyTasks can't read its AI access setting ({}: {e}).", path.display())),
+        Ok(s) => match s.trim() {
+            "off" => Ok(false),
+            "on" => Ok(true),
+            _ => Err(format!("TinyTasks's AI access setting ({}) is damaged.", path.display())),
+        },
+    }
+}
+
+pub fn access_on() -> bool {
+    access_state() == Ok(true)
+}
+
+/// Why the MCP server won't run a tool: access is off, or its setting can't be read.
+pub fn refusal() -> String {
+    match access_state() {
+        Ok(_) => OFF_MESSAGE.into(),
+        Err(e) => format!("{e} AI access stays off until the user turns it on or off again in TinyTasks Settings › Agents."),
+    }
+}
 
 #[derive(Clone, Copy)]
 enum Format {
@@ -107,13 +135,14 @@ fn save(path: &Path, existed: bool, text: String) -> Res<()> {
     if existed {
         let mut backup = path.as_os_str().to_owned();
         backup.push(".bak");
-        std::fs::copy(path, PathBuf::from(backup)).map_err(|e| format!("Couldn't back up {}: {e}", path.display()))?;
+        let backup = PathBuf::from(backup);
+        let failed = |e: std::io::Error| format!("Couldn't back up {}: {e}", path.display());
+        crate::fsutil::replace(&backup, &std::fs::read(path).map_err(failed)?).map_err(failed)?;
+        // The copy is as private as the settings file it copies.
+        #[cfg(unix)]
+        std::fs::set_permissions(&backup, std::fs::metadata(path).map_err(failed)?.permissions()).map_err(failed)?;
     }
-    let mut temp = path.as_os_str().to_owned();
-    temp.push(".tinytasks-tmp");
-    let temp = PathBuf::from(temp);
-    std::fs::write(&temp, text).map_err(|e| format!("Couldn't save {}: {e}", path.display()))?;
-    std::fs::rename(&temp, path).map_err(|e| format!("Couldn't save {}: {e}", path.display()))
+    crate::fsutil::replace(path, text.as_bytes()).map_err(|e| format!("Couldn't save {}: {e}", path.display()))
 }
 
 /// Adds (`Some(exe)`) or removes (`None`) TinyTasks in one settings file, keeping everything else.
@@ -177,7 +206,7 @@ pub struct Assistant {
 }
 
 #[derive(Serialize)]
-pub struct AiAccess { on: bool, apps: Vec<Assistant> }
+pub struct AiAccess { on: bool, apps: Vec<Assistant>, problem: Option<String> }
 
 #[tauri::command]
 pub fn ai_access() -> Res<AiAccess> {
@@ -187,14 +216,18 @@ pub fn ai_access() -> Res<AiAccess> {
         let found = t.found.as_ref().is_some_and(|d| d.exists()) || status != "off";
         Assistant { id: t.id, name: t.name, found, status, after: t.after }
     }).collect();
-    Ok(AiAccess { on: access_on(), apps })
+    let state = access_state();
+    Ok(AiAccess { on: state == Ok(true), apps, problem: state.err() })
 }
 
 #[tauri::command]
 pub fn set_ai_access(on: bool) -> Res<()> {
-    let path = crate::store::data_dir().join("ai-access");
-    if on { match std::fs::remove_file(&path) { Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()), _ => Ok(()) } }
-    else { std::fs::write(path, "off\n").map_err(|e| e.to_string()) }
+    set_access_in(&access_file(), on)
+}
+
+/// Written whole in one step, so an interrupted write can't leave a cut-off setting behind.
+fn set_access_in(path: &Path, on: bool) -> Res<()> {
+    crate::fsutil::replace(path, if on { b"on\n" } else { b"off\n" }).map_err(|e| format!("Couldn't save the AI access setting: {e}"))
 }
 
 #[tauri::command]
@@ -217,6 +250,24 @@ mod tests {
         dir.join(file)
     }
     fn bak(path: &Path) -> PathBuf { PathBuf::from(format!("{}.bak", path.display())) }
+
+    #[test]
+    fn ai_access_fails_closed() {
+        let path = temp("access", "ai-access");
+        assert_eq!(access_state_in(&path), Ok(true), "no setting yet: on");
+        set_access_in(&path, false).unwrap();
+        assert_eq!(access_state_in(&path), Ok(false));
+        set_access_in(&path, true).unwrap();
+        assert_eq!(access_state_in(&path), Ok(true));
+        for damaged in ["", "of", "OFF please", "\u{0}"] {
+            std::fs::write(&path, damaged).unwrap();
+            assert!(access_state_in(&path).is_err(), "{damaged:?} must not mean on");
+        }
+        // Unreadable (here: a folder where the file should be) is off too.
+        std::fs::remove_file(&path).unwrap();
+        std::fs::create_dir(&path).unwrap();
+        assert!(access_state_in(&path).is_err());
+    }
 
     #[test]
     fn creates_a_missing_file_and_removes_again() {

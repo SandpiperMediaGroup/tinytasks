@@ -27,7 +27,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
       window.testState = { tasks, chats: ['Billing launch', 'Later'], archives: [], calls: [], failSave: false, failUpdate: false, failLists: false,
         desk, failDesk: false,
         update: { current_version: '0.1.0', latest_version: '0.1.0', update_available: false },
-        emit: () => listeners['tasks-changed']?.(), menu: id => listeners['menu']?.({ payload: id }), emitUpdate: () => listeners['updates-changed']?.({ payload: structuredClone(testState.update) }) };
+        emit: () => listeners['tasks-changed']?.(), flushQuit: () => listeners['flush-before-quit']?.(), menu: id => listeners['menu']?.({ payload: id }), emitUpdate: () => listeners['updates-changed']?.({ payload: structuredClone(testState.update) }) };
       Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async text => { window.testClipboard = text; } } });
       window.__TAURI__ = {
         event: { listen: async (event, callback) => { listeners[event] = callback; } },
@@ -119,9 +119,11 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
           if (cmd === 'edit_task') {
             if (window.testState.failSave) throw new Error('File unavailable');
             if (!t) throw new Error('That task is gone.');
+            if ('expected' in args && args.expected !== ('title' in args ? t.title : t.details)) throw new Error('Changed somewhere else while you were editing.');
             for (const field of ['title', 'details', 'chat']) if (field in args) t[field] = args[field];
             if ('chat' in args) tasks.filter(c => c.parent_id === t.id).forEach(c => { c.chat = args.chat; });
           }
+          if (cmd === 'quit_flushed') { testState.quitAnswers = [...(testState.quitAnswers || []), args.saved]; return null; }
           if (cmd === 'set_done') {
             t.done_at = args.done ? now : null;
             if (args.done) tasks.filter(c => c.parent_id === t.id).forEach(c => { c.done_at = now; });
@@ -231,7 +233,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     await first.locator('textarea').press('Enter');
     await page.waitForFunction(() => document.querySelector('.title-text')?.textContent === 'Updated task title');
     assert.equal(await page.evaluate(() => testState.tasks[0].details), 'Changed by an agent');
-    assert.deepEqual(await page.evaluate(() => testState.calls.find(c => c.cmd === 'edit_task').args), { id: 1, title: 'Updated task title' });
+    assert.deepEqual(await page.evaluate(() => testState.calls.find(c => c.cmd === 'edit_task').args), { id: 1, title: 'Updated task title', expected: 'Connect the payment flow' });
     await first.locator('.line').focus();
     await page.keyboard.press('Enter');
     assert.equal(await first.locator('.body').isVisible(), true);
@@ -264,6 +266,38 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     assert.match(await page.locator('#notice').innerText(), /Couldn't save/);
     await page.evaluate(() => { testState.failSave = false; });
     await first.locator('textarea').press('Enter');
+    await page.waitForFunction(() => document.querySelector('.title-text')?.textContent === 'Retry this edit');
+
+    // The same text changed elsewhere while editing: nothing is replaced until the user decides.
+    await first.locator('.title-text').click();
+    await first.locator('textarea').fill('My wording');
+    await page.evaluate(() => { testState.tasks[0].title = 'An agent reworded this'; });
+    await first.locator('textarea').press('Enter');
+    await page.waitForFunction(() => /changed somewhere else/.test(document.querySelector('#notice').innerText));
+    assert.equal(await page.evaluate(() => testState.tasks[0].title), 'An agent reworded this');
+    assert.equal(await first.locator('textarea').inputValue(), 'My wording');
+    await first.locator('textarea').press('Escape');
+    await page.waitForFunction(() => document.querySelector('.title-text')?.textContent === 'An agent reworded this');
+    await first.locator('.title-text').click();
+    await first.locator('textarea').fill('My wording');
+    await page.evaluate(() => { testState.tasks[0].title = 'Reworded again'; });
+    await first.locator('textarea').press('Enter');
+    await page.waitForFunction(() => /changed somewhere else/.test(document.querySelector('#notice').innerText));
+    await first.locator('textarea').press('Enter');
+    await page.waitForFunction(() => document.querySelector('.title-text')?.textContent === 'My wording');
+
+    // Quitting: an edit that can't be saved stops the quit; once it saves, the window says so.
+    await first.locator('.title-text').click();
+    await first.locator('textarea').fill('Typed before quitting');
+    await page.evaluate(() => { testState.failSave = true; testState.flushQuit(); });
+    await page.waitForFunction(() => testState.quitAnswers?.length === 1);
+    assert.deepEqual(await page.evaluate(() => testState.quitAnswers), [false]);
+    assert.equal(await first.locator('textarea').inputValue(), 'Typed before quitting');
+    await page.evaluate(() => { testState.failSave = false; testState.flushQuit(); });
+    await page.waitForFunction(() => testState.quitAnswers?.length === 2);
+    assert.deepEqual(await page.evaluate(() => testState.quitAnswers), [false, true]);
+    await page.waitForFunction(() => document.querySelector('.title-text')?.textContent === 'Typed before quitting');
+    await page.evaluate(() => { testState.tasks[0].title = 'Retry this edit'; testState.emit(); });
     await page.waitForFunction(() => document.querySelector('.title-text')?.textContent === 'Retry this edit');
     await taskAction(page, first, 'open-note');
     assert.equal(await page.evaluate(() => testState.calls.filter(c => c.cmd === 'open_note' && c.args.id === 1).length), 1);

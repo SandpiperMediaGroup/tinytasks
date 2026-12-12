@@ -120,8 +120,7 @@ fn update_in(key: &str, f: impl FnOnce(&mut Vec<Entry>)) {
     if *list == before { return; }
     if list.is_empty() { saved.libraries.remove(&key); }
     if let Ok(json) = serde_json::to_string_pretty(&saved) {
-        let tmp = file().with_extension("json.tmp");
-        if std::fs::write(&tmp, json).is_ok() { let _ = std::fs::rename(&tmp, file()); }
+        let _ = crate::fsutil::replace(&file(), json.as_bytes());
     }
 }
 

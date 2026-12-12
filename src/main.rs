@@ -6,6 +6,7 @@ mod appicon;
 mod arrange;
 mod assistants;
 mod clipboard;
+mod fsutil;
 mod layers;
 mod stacks;
 mod stickies;

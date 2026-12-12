@@ -263,13 +263,17 @@ missing (the sync app isn't running), TinyTasks says so rather than starting a n
 | `@from(agent)` | Who added it; none means you did |
 | `@link(url)` | Back to the chat |
 | `@added`, `@done` | When, as `YYYY-MM-DD HH:MM` |
-| `@id(n)` | Unique; filled in for tasks you type yourself |
+| `@id(n)` | Unique and never reused; filled in for tasks you type yourself |
 | `@parent(id)` | The parent task's ID; one level of subtasks |
 | `@position(n)` | Zero-based sibling order, used in both checklist and numbered modes |
 | `@subtasks(ordered)` | On the parent: display its children as numbered steps |
 
 TinyTasks keeps anything it doesn't use (other `@tags`, notes) exactly as you wrote it, and
 grouping and sorting in the window never reorder the file.
+In titles, a backslash keeps text literal: `\@priority(1)` and `\#ops` are part of the title, not an
+attribute or a tag, and TinyTasks writes them that way. When the task with the highest ID is
+deleted or archived, a hidden `<!-- tinytasks-last-id n -->` line remembers it so the ID is never
+given to another task.
 Subtasks remain top-level checkbox lines in the file; the parent/position attributes describe
 their hierarchy. Indented lines remain task details. A missing, self-referencing, or nested
 parent link is recovered as an ordinary task so it cannot disappear from the list.

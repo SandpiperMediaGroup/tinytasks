@@ -1057,6 +1057,13 @@ function beginTaskDrag(event, line, task) {
 // While one is being edited, incoming changes wait so they don't wipe out what you're typing.
 let editingId = null;
 let finishEditing = null;
+// Runs once an edit is saved or cancelled (a sticky note waits for this before reloading).
+let afterEditing = [];
+function afterEdit() {
+  const pending = afterEditing;
+  afterEditing = [];
+  for (const run of pending) run();
+}
 async function startEdit(li, t, field) {
   if (editingId != null) {
     if (!await finishEditing?.(true)) return;
@@ -1082,22 +1089,31 @@ async function startEdit(li, t, field) {
   const performFinish = async (save) => {
     if (saving || editingId !== t.id || finishEditing !== finish) return false;
     const value = field === "title" ? input.value.trim() : input.value.trimEnd();
-    if (!save || value === t[field]) { editingId = null; render(); return true; }
+    if (!save || value === t[field]) { editingId = null; render(); afterEdit(); return true; }
     if (field === "title" && !value) { notice("A task needs a title. Esc cancels."); input.focus(); return false; }
     saving = true;
     input.readOnly = true;
     try {
-      // Send only the field being edited, preserving concurrent agent changes to other fields.
-      let list = await invoke("edit_task", { id: t.id, [field]: value });
+      // Send only the field being edited, preserving concurrent agent changes to other fields,
+      // with the text it started from: if that changed elsewhere meanwhile, nothing is replaced.
+      let list = await invoke("edit_task", { id: t.id, [field]: value, expected: t[field] });
       if (noteId != null) list = await invoke("list_note", { id: noteId });
       editingId = null;
       notice("");
       update(list);
+      afterEdit();
       return true;
     } catch (e) {
       saving = false;
       input.readOnly = false;
-      notice(`Couldn't save: ${e}`);
+      if (String(e).includes("Changed somewhere else while you were editing")) {
+        // Keep what was typed. The newer text becomes the starting point, so saving again is a
+        // deliberate choice to replace it; Escape keeps the newer text instead.
+        const fresh = await invoke(noteId != null ? "list_note" : "list", noteId != null ? { id: noteId } : undefined)
+          .then(list => list.find(task => task.id === t.id)).catch(() => null);
+        if (fresh) { tasks = tasks.map(task => task.id === fresh.id ? fresh : task); t = fresh; }
+        notice(`This task's ${field === "title" ? "title" : "details"} changed somewhere else while you were editing. Your text is still here: save again to replace the other version, or press Escape to keep it.`);
+      } else notice(`Couldn't save: ${e}`);
       input.focus();
       return false;
     }
@@ -1290,17 +1306,24 @@ if (noteId == null) {
   refreshLocation();
 }
 async function quitApp() {
-  await flushEdits();
+  if (!await flushEdits()) return;
   invoke("quit_app").catch(err => notice(String(err)));
 }
-// Quitting (tray, menu, ⌘Q) waits a moment so whatever was just typed is saved first.
+// Saves whatever was typed but not yet saved, such as a task title still being edited.
+// True when nothing is left unsaved.
 async function flushEdits() {
   try {
-    if (editingId != null) await finishEditing?.(true);
+    if (editingId != null && !await finishEditing?.(true)) return false;
     if (!form.hidden && input.value.trim()) await saveNewTask();
-  } catch {}
+    return form.hidden || !input.value.trim();
+  } catch { return false; }
 }
-listen("flush-before-quit", flushEdits);
+// Quitting (tray, menu, ⌘Q) waits for every window to say it saved. A window that couldn't save
+// keeps its text and stops the quit, so nothing typed is thrown away.
+listen("flush-before-quit", async () => {
+  const saved = await flushEdits();
+  invoke("quit_flushed", { saved }).catch(() => {});
+});
 
 // ---- Windows and Linux: the header is the title bar ----
 // No system frame or menu row: the menu opens from the app icon, and the window buttons sit at the right.

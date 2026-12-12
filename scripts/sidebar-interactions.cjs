@@ -70,7 +70,12 @@ module.exports = async (browser, installMock, url, errors) => {
     assert.equal(createNewBefore[6], 'New task');
     await page.hover('#create-new');
     assert.deepEqual(await createNewLook(), createNewBefore);
-    await page.click('#create-new');
+    // A press shrinks it a touch, like the apps' other buttons; the + doesn't turn.
+    await page.mouse.down();
+    await page.waitForFunction(() => getComputedStyle(document.getElementById('create-new')).scale === '0.97');
+    assert.equal(await page.locator('#create-new .create-dot').evaluate(el => getComputedStyle(el).transform), 'none');
+    await page.mouse.up();
+
     assert.equal(await page.locator('#new-title').isVisible(), true);
     await page.locator('#new-title').press('Escape');
     const divider = page.locator('#sidebar-resizer');

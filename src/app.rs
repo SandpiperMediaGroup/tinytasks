@@ -2,11 +2,11 @@
 //! another computer through a synced folder), pops a notification, keeps the tray count current.
 
 use crate::store::{self, Task};
-use crate::{desk, launch, notify, stickies, trayicon};
+use crate::{desk, launch, notify, stickies, trayicon, traypreview};
 use std::collections::HashSet;
 use std::time::Duration;
 use tauri::image::Image;
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, WindowEvent};
 use tauri_plugin_dialog::DialogExt;
@@ -50,7 +50,7 @@ pub fn run(background: bool) {
             new_sticky, stickies::open_sticky_notes, crate::clipboard::copy_rich,
             crate::arrange::sticky_paths, crate::arrange::arrange_stickies, crate::arrange::set_stickies_visible, crate::arrange::stickies_hidden, crate::arrange::collapse_note,
             crate::stacks::stack_state, crate::stacks::drag_start, crate::stacks::drag_to, crate::stacks::drag_end, crate::stacks::drag_has_target, crate::stacks::stack_front, crate::stacks::unstack,
-            crate::appicon::set_app_icon, crate::assistants::ai_access, crate::assistants::set_ai_access, crate::assistants::set_assistant,
+            crate::appicon::set_app_icon, traypreview::tray_preview, traypreview::tray_preview_hover, traypreview::tray_preview_open, crate::assistants::ai_access, crate::assistants::set_ai_access, crate::assistants::set_assistant,
             open_welcome, close_welcome, quit_flushed, archive_problem, set_aside_archive
         ])
         .setup(move |app| {
@@ -62,10 +62,18 @@ pub fn run(background: bool) {
             // Windows and Linux: the header is the title bar, with its own window buttons.
             #[cfg(not(target_os = "macos"))]
             if let Some(w) = app.get_webview_window("main") { let _ = w.set_decorations(false); }
+            // Which list the tray previews (on hover; in the menu itself on Linux).
+            let previews: Vec<CheckMenuItem<tauri::Wry>> = traypreview::Mode::all().iter().map(|m| {
+                let text = match m { traypreview::Mode::Desk => "My Desk", traypreview::Mode::Today => "Today", traypreview::Mode::Off => "Off" };
+                CheckMenuItem::with_id(app, format!("tray-preview-{}", m.id()), text, true, traypreview::mode() == *m, None::<&str>)
+            }).collect::<tauri::Result<_>>()?;
+            let preview_menu = Submenu::with_id(app, "tray-preview", "Preview", true)?;
+            for item in &previews { preview_menu.append(item)?; }
             let menu = Menu::with_items(
                 app,
                 &[
                     &MenuItem::with_id(app, "show", "Show TinyTasks", true, None::<&str>)?,
+                    &preview_menu,
                     &PredefinedMenuItem::separator(app)?,
                     &MenuItem::with_id(app, "stickies-copy", "Copy all sticky notes", true, None::<&str>)?,
                     &MenuItem::with_id(app, "stickies-arrange", "Arrange sticky notes", true, None::<&str>)?,
@@ -74,20 +82,39 @@ pub fn run(background: bool) {
                     &MenuItem::with_id(app, "tray-quit", "Quit TinyTasks", true, None::<&str>)?,
                 ],
             )?;
+            app.manage(TrayMenu { menu: menu.clone(), previews, rows: std::sync::Mutex::new(Vec::new()) });
             TrayIconBuilder::with_id("main")
                 .icon(badge(0))
-                .tooltip("TinyTasks")
                 .menu(&menu)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, e| match e.id.as_ref() {
                     "show" => show(app),
                     "tray-quit" => app.exit(0),
+                    id if id.starts_with("tray-preview-") => {
+                        if let Some(mode) = traypreview::Mode::all().into_iter().find(|m| id == format!("tray-preview-{}", m.id())) {
+                            traypreview::save_mode(mode);
+                            refresh_badge(app);
+                        }
+                    }
+                    id if id.starts_with("tray-row-") => {
+                        show(app);
+                        let _ = app.emit_to("main", "menu", format!("view:{}", traypreview::mode().id()));
+                    }
                     _ => {}
                 })
-                .on_tray_icon_event(|tray, e| {
-                    if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e {
-                        show(tray.app_handle());
+                .on_tray_icon_event(|tray, e| match e {
+                    TrayIconEvent::Click { button, button_state: MouseButtonState::Up, .. } => {
+                        traypreview::hide(tray.app_handle());
+                        if button == MouseButton::Left { show(tray.app_handle()); }
                     }
+                    TrayIconEvent::Enter { rect, .. } => {
+                        let scale = tray.app_handle().primary_monitor().ok().flatten().map(|m| m.scale_factor()).unwrap_or(1.0);
+                        let p = rect.position.to_physical::<f64>(scale);
+                        let s = rect.size.to_physical::<f64>(scale);
+                        traypreview::enter(tray.app_handle(), (p.x, p.y, s.width, s.height));
+                    }
+                    TrayIconEvent::Leave { .. } => traypreview::leave(tray.app_handle()),
+                    _ => {}
                 })
                 .build(app)?;
             if !tray_wanted() { set_tray(app.handle(), false); }
@@ -261,7 +288,14 @@ pub fn refresh_badge(app: &AppHandle) {
     if let Ok(list) = store::load() { update_badge(app, &list); }
 }
 
-/// Refresh the tray icon, tooltip and window title with the open count.
+/// The tray's menu, kept so its Preview checks and (on Linux) its task rows can change.
+struct TrayMenu {
+    menu: Menu<tauri::Wry>,
+    previews: Vec<CheckMenuItem<tauri::Wry>>,
+    rows: std::sync::Mutex<Vec<tauri::menu::MenuItemKind<tauri::Wry>>>,
+}
+
+/// Refresh the tray icon, tooltip, preview and window title with the open count.
 fn update_badge(app: &AppHandle, list: &store::List) {
     let n = list.open_count();
     if let Some(tray) = app.tray_by_id("main") {
@@ -271,10 +305,41 @@ fn update_badge(app: &AppHandle, list: &store::List) {
             1 => "TinyTasks — 1 thing to do".to_string(),
             n => format!("TinyTasks — {n} things to do"),
         };
-        let _ = tray.set_tooltip(Some(tip));
+        // Hovering opens the preview instead, which says the same and more.
+        let _ = tray.set_tooltip(if traypreview::hovers() { None } else { Some(tip) });
     }
+    update_tray_menu(app, list);
+    traypreview::refresh(app, list);
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.set_title(&if n > 0 { format!("TinyTasks ({n})") } else { "TinyTasks".into() });
+    }
+}
+
+/// Ticks the chosen Preview list. On Linux, whose trays can't report hover, the tasks
+/// themselves go at the top of the menu.
+fn update_tray_menu(app: &AppHandle, list: &store::List) {
+    let Some(state) = app.try_state::<TrayMenu>() else { return };
+    let mode = traypreview::mode();
+    for (item, m) in state.previews.iter().zip(traypreview::Mode::all()) { let _ = item.set_checked(m == mode); }
+    if !cfg!(target_os = "linux") { return; }
+    let Ok(mut rows) = state.rows.lock() else { return };
+    for row in rows.drain(..) { let _ = state.menu.remove(&row); }
+    if mode == traypreview::Mode::Off { return; }
+    let p = traypreview::preview(list, mode);
+    let mut lines: Vec<String> = p.rows.iter().map(|r| {
+        let title: String = if r.title.chars().count() > 48 { r.title.chars().take(47).chain(['…']).collect() } else { r.title.clone() };
+        match &r.time { Some(t) => format!("{t}  {title}"), None => title }
+    }).collect();
+    if lines.is_empty() { lines.push(p.empty.to_string()); }
+    if p.more > 0 { lines.push(format!("{} more", p.more)); }
+    let mut items: Vec<tauri::menu::MenuItemKind<tauri::Wry>> = Vec::new();
+    if let Ok(head) = MenuItem::with_id(app, "tray-row-head", p.name, false, None::<&str>) { items.push(head.kind()); }
+    for (i, line) in lines.iter().enumerate() {
+        if let Ok(item) = MenuItem::with_id(app, format!("tray-row-{i}"), line, !p.rows.is_empty(), None::<&str>) { items.push(item.kind()); }
+    }
+    if let Ok(sep) = PredefinedMenuItem::separator(app) { items.push(sep.kind()); }
+    for (i, item) in items.iter().enumerate() {
+        if state.menu.insert(item, i).is_ok() { rows.push(item.clone()); }
     }
 }
 

@@ -97,6 +97,11 @@ Drag the empty header space to move the window.
   they're hidden, and clicking it brings them back. Hidden notes stay hidden after a restart.
   To use TinyTasks as sticky notes only, turn off **Open the main window at startup** in
   Settings › General; the tray icon, the Dock (macOS) or opening TinyTasks again brings it back.
+- **The tray shows the open count** on a little folded sticky in your theme's color, or a check
+  when nothing is open. Rest the pointer on it (macOS and Windows) for a small preview of
+  **My Desk** or **Today**; click the preview to open that view. Right-click the tray and pick
+  **Preview** › My Desk, Today or Off. Linux trays can't tell when the pointer is over them, so
+  there the same tasks are listed at the top of the tray's menu.
 - **Task sticky notes are little squares** (220 × 220), smaller than TinyNotes' notes. Each
   shows the title, details, and subtasks while they fit, with the task row's list, due date, and
   priority along the bottom (click them as you would in the list). When a task doesn't fit, links and
@@ -293,7 +298,7 @@ parent link is recovered as an ordinary task so it cannot disappear from the lis
 validation and review. After `cargo build`,
 run `python3 scripts/mcp-smoke.py` and `python3 scripts/agent-workflow-smoke.py` for the real agent protocol with temporary task/state folders. Set `TINYTASKS_SMOKE_BINARY` to check an exact packaged executable.
 With Playwright installed, `node scripts/ui-smoke.cjs` exercises the UI with a mocked desktop
-bridge. `PLAYWRIGHT_MODULE` and `PLAYWRIGHT_CHROMIUM_EXECUTABLE` may point to an existing install.
+bridge; `node scripts/tray-preview-smoke.cjs` checks the tray preview page. `PLAYWRIGHT_MODULE` and `PLAYWRIGHT_CHROMIUM_EXECUTABLE` may point to an existing install.
 `TINYTASKS_DATA_DIR` overrides the local settings/lock folder for isolated development checks.
 
 `node scripts/docs-screenshots.cjs` refreshes the README previews from the current UI using fictional

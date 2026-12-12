@@ -209,7 +209,7 @@ pub struct Assistant {
 pub struct AiAccess { on: bool, apps: Vec<Assistant>, problem: Option<String> }
 
 #[tauri::command]
-pub fn ai_access() -> Res<AiAccess> {
+pub async fn ai_access() -> Res<AiAccess> {
     let exe = executable()?;
     let apps = targets().into_iter().map(|t| {
         let status = t.file.as_ref().map(|f| status_of(f, t.format, &exe)).unwrap_or("off");
@@ -220,8 +220,10 @@ pub fn ai_access() -> Res<AiAccess> {
     Ok(AiAccess { on: state == Ok(true), apps, problem: state.err() })
 }
 
+// These commands run off the main thread (async), so a slow disk can't stall the windows while
+// the switch waits for its answer.
 #[tauri::command]
-pub fn set_ai_access(on: bool) -> Res<()> {
+pub async fn set_ai_access(on: bool) -> Res<()> {
     set_access_in(&access_file(), on)
 }
 
@@ -231,7 +233,7 @@ fn set_access_in(path: &Path, on: bool) -> Res<()> {
 }
 
 #[tauri::command]
-pub fn set_assistant(id: String, on: bool) -> Res<()> {
+pub async fn set_assistant(id: String, on: bool) -> Res<()> {
     let target = targets().into_iter().find(|t| t.id == id).ok_or("Unknown app.")?;
     let file = target.file.ok_or("Couldn't find your home folder.")?;
     let exe = executable()?;

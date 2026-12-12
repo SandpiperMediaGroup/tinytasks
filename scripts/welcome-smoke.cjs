@@ -128,6 +128,9 @@ const ui = name => pathToFileURL(path.join(__dirname, '..', 'ui', name)).href;
         sidebar: getComputedStyle(document.querySelector('#sidebar')).backgroundImage + getComputedStyle(document.querySelector('#sidebar')).backgroundColor,
       };
     });
+    // Colors are read right after each theme change, so skip the fade.
+    await main.emulateMedia({ reducedMotion: 'reduce' });
+    await note.emulateMedia({ reducedMotion: 'reduce' });
     const failures = [];
     for (const theme of await main.evaluate(() => tinyThemes.catalog.map(t => t.id))) {
       for (const mode of ['light', 'dark']) {

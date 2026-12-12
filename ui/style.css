@@ -915,6 +915,10 @@ body.stack-target::after { content: ""; position: fixed; inset: 0; border: 3px s
 .line, .icon, .menu button, #sidebar nav button, .sidebar-list, .group-head, .link-chip, .property-options button, .settings-actions button, #commands-list button {
   transition: background-color .12s ease, color .12s ease, border-color .12s ease;
 }
+/* A new theme fades its colors in (themes.js). */
+.theme-fading, .theme-fading *, .theme-fading *::before, .theme-fading *::after {
+  transition: background-color .24s ease, color .24s ease, border-color .24s ease, fill .24s ease, stroke .24s ease !important;
+}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }

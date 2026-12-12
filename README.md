@@ -3,7 +3,7 @@
 A sticky note for the things your AI agents tell **you** to do.
 
 When an agent hands you a to-do ("add the API key in Vercel", "approve the PR"), it drops it on
-TinyTasks over MCP. You get a desktop notification, the tray icon's tooltip says how many are open, and you
+TinyTasks over MCP. You get a desktop notification, the tray icon shows how many are open, and you
 check them off. The agent can see what you finished. Keep related steps together as subtasks.
 
 Built with Rust + [Tauri](https://tauri.app). Runs on Windows and macOS. The current subtask
@@ -160,7 +160,7 @@ Drag the empty header space to move the window.
   Click it, right-click a row, or press Shift+F10 for the same custom menu with icons.
   Expanded details include the description, link chips, optional agent questions, and subtasks; editing text keeps the standard text context menu.
 
-Subtasks support one level of nesting. Completed steps stay under their parent, and the list and tray
+Subtasks support one level of nesting. Completed steps stay under their parent, and list/tray
 counts count top-level tasks. My desk counts and shows the individual tasks and subtasks selected
 for it. A selected subtask appears on its own with a curved branch arrow and its parent's name;
 its parent and siblings are not automatically added to the desk.

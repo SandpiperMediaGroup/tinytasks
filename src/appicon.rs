@@ -23,6 +23,32 @@ const ICONS: [(&str, &[u8]); 12] = [
     ("snowfall", include_bytes!("../icons/themes/snowfall.png")),
 ];
 
+/// The same notes without the check, for the tray to draw its open count on.
+const BLANK: [(&str, &[u8]); 12] = [
+    ("parchment", include_bytes!("../icons/tray/parchment.png")),
+    ("midnight", include_bytes!("../icons/tray/midnight.png")),
+    ("forest", include_bytes!("../icons/tray/forest.png")),
+    ("solarized", include_bytes!("../icons/tray/solarized.png")),
+    ("paper", include_bytes!("../icons/tray/paper.png")),
+    ("newsprint", include_bytes!("../icons/tray/newsprint.png")),
+    ("harbor", include_bytes!("../icons/tray/harbor.png")),
+    ("dusk", include_bytes!("../icons/tray/dusk.png")),
+    ("graphite", include_bytes!("../icons/tray/graphite.png")),
+    ("seaglass", include_bytes!("../icons/tray/seaglass.png")),
+    ("tomato", include_bytes!("../icons/tray/tomato.png")),
+    ("snowfall", include_bytes!("../icons/tray/snowfall.png")),
+];
+
+/// The glyph's color where it isn't the usual dark ink (dark or saturated stickies), so the
+/// tray count stays readable. Keep in step with THEMES in scripts/make_icons.py.
+const INK: [(&str, [u8; 3]); 5] = [
+    ("newsprint", [255, 255, 255]),
+    ("harbor", [255, 160, 112]),
+    ("graphite", [106, 173, 255]),
+    ("tomato", [255, 247, 234]),
+    ("snowfall", [255, 255, 255]),
+];
+
 static CURRENT: Mutex<Option<String>> = Mutex::new(None);
 
 /// The theme the icon was last painted for (Parchment until the UI says otherwise).
@@ -33,6 +59,16 @@ pub fn theme() -> String {
 /// The theme's icon as PNG bytes (Parchment for an unknown theme).
 pub fn png(theme: &str) -> &'static [u8] {
     ICONS.iter().find(|(id, _)| *id == theme).map(|(_, b)| *b).unwrap_or(ICONS[0].1)
+}
+
+/// The theme's note without its check, as PNG bytes.
+pub fn blank(theme: &str) -> &'static [u8] {
+    BLANK.iter().find(|(id, _)| *id == theme).map(|(_, b)| *b).unwrap_or(BLANK[0].1)
+}
+
+/// The glyph color (the check, the tray's count) for a theme's note.
+pub fn ink(theme: &str) -> [u8; 3] {
+    INK.iter().find(|(id, _)| *id == theme).map(|(_, c)| *c).unwrap_or([40, 36, 30])
 }
 
 /// Every window calls this when it loads and when the theme changes. A new window just
@@ -61,7 +97,7 @@ pub fn set_app_icon(app: AppHandle, window: tauri::WebviewWindow, theme: String)
         let bytes = if theme == "parchment" { None } else { Some(png(&theme)) };
         let _ = app.run_on_main_thread(move || dock(bytes));
     }
-    // The tray shows the same sticky, drawn at the tray's own size, so redraw it.
+    // The tray shows the same sticky with the open count, so redraw it.
     crate::app::refresh_badge(&app);
     let _ = icon;
 }

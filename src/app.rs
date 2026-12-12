@@ -1,5 +1,5 @@
 //! The desktop window + tray icon. Watches the task file for changes (from agents, or from
-//! another computer through a synced folder), pops a notification, keeps the tray tooltip current.
+//! another computer through a synced folder), pops a notification, keeps the tray count current.
 
 use crate::store::{self, Task};
 use crate::{desk, launch, notify, stickies, trayicon};
@@ -75,7 +75,7 @@ pub fn run(background: bool) {
                 ],
             )?;
             TrayIconBuilder::with_id("main")
-                .icon(badge())
+                .icon(badge(0))
                 .tooltip("TinyTasks")
                 .menu(&menu)
                 .show_menu_on_left_click(false)
@@ -251,8 +251,8 @@ fn set_show_tray(app: AppHandle, on: bool) -> Res<()> {
     Ok(())
 }
 
-fn badge() -> Image<'static> {
-    let (rgba, w, h) = trayicon::render();
+fn badge(count: usize) -> Image<'static> {
+    let (rgba, w, h) = trayicon::render(count);
     Image::new_owned(rgba, w, h)
 }
 
@@ -265,7 +265,7 @@ pub fn refresh_badge(app: &AppHandle) {
 fn update_badge(app: &AppHandle, list: &store::List) {
     let n = list.open_count();
     if let Some(tray) = app.tray_by_id("main") {
-        let _ = tray.set_icon(Some(badge()));
+        let _ = tray.set_icon(Some(badge(n)));
         let tip = match n {
             0 => "TinyTasks — all clear".to_string(),
             1 => "TinyTasks — 1 thing to do".to_string(),

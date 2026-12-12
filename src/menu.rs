@@ -128,7 +128,7 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
     app.on_menu_event(|app, e| {
         let id = e.id.as_ref().to_string();
         // The tray menu has its own handler for these; its Sticky Notes items come here too.
-        if matches!(id.as_str(), "show" | "tray-quit") { return; }
+        if id == "show" || id.starts_with("tray-") { return; }
         if id == "quit" { app.exit(0); return; }
         // Sticky note items work without bringing the main window forward.
         if id.starts_with("stickies-") { stickies_menu(app, &id); return; }

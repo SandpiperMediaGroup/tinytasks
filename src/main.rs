@@ -22,6 +22,7 @@ mod mcp;
 mod menu;
 mod notify;
 mod trayicon;
+mod traypreview;
 mod updates;
 
 fn main() {

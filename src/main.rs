@@ -10,6 +10,7 @@ mod assistants;
 mod clipboard;
 mod fsutil;
 mod layers;
+mod merge;
 mod stacks;
 mod startup;
 mod stickies;

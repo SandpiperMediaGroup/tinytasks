@@ -270,7 +270,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     await first.locator('textarea').press('Enter');
     await page.waitForFunction(() => document.querySelector('.title-text')?.textContent === 'Updated task title');
     assert.equal(await page.evaluate(() => testState.tasks[0].details), 'Changed by an agent');
-    assert.deepEqual(await page.evaluate(() => testState.calls.find(c => c.cmd === 'edit_task').args), { id: 1, title: 'Updated task title', expected: 'Connect the payment flow' });
+    assert.deepEqual(await page.evaluate(() => testState.calls.find(c => c.cmd === 'edit_task').args), { id: 1, title: 'Updated task title', expected: 'Connect the payment flow', expectedUid: null });
     await first.locator('.line').focus();
     await page.keyboard.press('Enter');
     assert.equal(await first.locator('.body').isVisible(), true);
@@ -310,7 +310,11 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     await first.locator('textarea').fill('My wording');
     await page.evaluate(() => { testState.tasks[0].title = 'An agent reworded this'; });
     await first.locator('textarea').press('Enter');
-    await page.waitForFunction(() => /changed somewhere else/.test(document.querySelector('#notice').innerText));
+    await page.waitForSelector('.edit-conflict:not([hidden])');
+    assert.match(await page.locator('.edit-conflict').innerText(), /changed somewhere else too/);
+    // Pressing Enter again, or clicking away, still doesn't replace it.
+    await first.locator('textarea').press('Enter');
+    await page.waitForTimeout(100);
     assert.equal(await page.evaluate(() => testState.tasks[0].title), 'An agent reworded this');
     assert.equal(await first.locator('textarea').inputValue(), 'My wording');
     await first.locator('textarea').press('Escape');
@@ -319,8 +323,9 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     await first.locator('textarea').fill('My wording');
     await page.evaluate(() => { testState.tasks[0].title = 'Reworded again'; });
     await first.locator('textarea').press('Enter');
-    await page.waitForFunction(() => /changed somewhere else/.test(document.querySelector('#notice').innerText));
-    await first.locator('textarea').press('Enter');
+    await page.waitForSelector('.edit-conflict:not([hidden])');
+    // Keep mine replaces the other version on purpose.
+    await page.locator('.edit-conflict [data-act="mine"]').click();
     await page.waitForFunction(() => document.querySelector('.title-text')?.textContent === 'My wording');
 
     // Quitting: an edit that can't be saved stops the quit; once it saves, the window says so.

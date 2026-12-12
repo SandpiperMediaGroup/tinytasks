@@ -28,7 +28,9 @@ pub fn replace(p: &Path, bytes: &[u8]) -> io::Result<()> {
         swap(&tmp, &target, existing.is_some())
     })();
     if swapped.is_err() {
-        let _ = fs::remove_file(&tmp);
+        // Never delete the only good copy: if the list is gone (a replace that failed half way),
+        // the new text stays in the temporary file beside it.
+        if target.exists() || existing.is_none() { let _ = fs::remove_file(&tmp); }
     }
     swapped
 }
@@ -77,23 +79,57 @@ fn swap(tmp: &Path, target: &Path, _existed: bool) -> io::Result<()> {
 }
 
 /// On Windows, ReplaceFileW keeps the old file's security settings (ACLs) and attributes. Some
-/// synced and network folders don't support it; those fall back to a plain rename.
+/// synced and network folders don't support it; those fall back to a plain rename. It's given a
+/// backup name, so when it fails part way (Microsoft documents cases where the old file has
+/// already been moved aside) the old list is never simply gone: either the new text takes its
+/// place, or the old one is put back.
 #[cfg(windows)]
 fn swap(tmp: &Path, target: &Path, existed: bool) -> io::Result<()> {
     use windows::core::HSTRING;
     use windows::Win32::Storage::FileSystem::{ReplaceFileW, REPLACEFILE_IGNORE_MERGE_ERRORS};
-    if existed {
-        let replaced = unsafe {
-            ReplaceFileW(&HSTRING::from(target.as_os_str()), &HSTRING::from(tmp.as_os_str()), None, REPLACEFILE_IGNORE_MERGE_ERRORS, None, None)
-        };
-        if replaced.is_ok() { return Ok(()); }
+    if !existed { return fs::rename(tmp, target); }
+    let name = target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let backup = target.with_file_name(format!(".{name}.{}.tinytasks-bak", uuid::Uuid::new_v4().simple()));
+    let replaced = unsafe {
+        ReplaceFileW(&HSTRING::from(target.as_os_str()), &HSTRING::from(tmp.as_os_str()), &HSTRING::from(backup.as_os_str()),
+            REPLACEFILE_IGNORE_MERGE_ERRORS, None, None)
+    };
+    let result = if replaced.is_ok() { Ok(()) } else { fs::rename(tmp, target) };
+    finish_backup(target, &backup, result)
+}
+
+/// After a replace: the backup goes once the target holds the new text; if the target is
+/// missing (the replace moved it aside and stopped), the backup is put back.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn finish_backup(target: &Path, backup: &Path, result: io::Result<()>) -> io::Result<()> {
+    match result {
+        Ok(()) => { let _ = fs::remove_file(backup); Ok(()) }
+        Err(e) => {
+            if !target.exists() && backup.exists() { fs::rename(backup, target)?; }
+            Err(e)
+        }
     }
-    fs::rename(tmp, target)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failed_replace_puts_the_old_list_back() {
+        let dir = folder("backup");
+        let (p, bak) = (dir.join("tasks.md"), dir.join(".tasks.md.x.tinytasks-bak"));
+        // The replace moved the old file aside and then failed.
+        fs::write(&bak, "old\n").unwrap();
+        assert!(finish_backup(&p, &bak, Err(io::Error::other("failed"))).is_err());
+        assert_eq!(fs::read_to_string(&p).unwrap(), "old\n");
+        assert!(!bak.exists());
+        // A replace that worked drops the backup.
+        fs::write(&bak, "old\n").unwrap();
+        finish_backup(&p, &bak, Ok(())).unwrap();
+        assert!(!bak.exists());
+        fs::remove_dir_all(dir).unwrap();
+    }
 
     fn folder(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("tinytasks-fsutil-{name}-{}", uuid::Uuid::new_v4().simple()));

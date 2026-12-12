@@ -52,7 +52,7 @@ pub fn run(background: bool) {
             crate::arrange::sticky_paths, crate::arrange::arrange_stickies, crate::arrange::set_stickies_visible, crate::arrange::stickies_hidden, crate::arrange::collapse_note,
             crate::stacks::stack_state, crate::stacks::drag_start, crate::stacks::drag_to, crate::stacks::drag_end, crate::stacks::drag_has_target, crate::stacks::stack_front, crate::stacks::unstack,
             crate::appicon::set_app_icon, traypreview::tray_preview, traypreview::tray_preview_hover, traypreview::tray_preview_open, crate::assistants::ai_access, crate::assistants::set_ai_access, crate::assistants::set_assistant,
-            open_welcome, close_welcome, quit_flushed, archive_problem, set_aside_archive
+            open_welcome, close_welcome, quit_flushed, merge_text, flush_done, archive_problem, set_aside_archive
         ])
         .setup(move |app| {
             launch::clear_quiet_request();
@@ -150,9 +150,21 @@ pub fn run(background: bool) {
                     let _ = window.hide();
                 }
                 // Closing a sticky note (X, Cmd+W, Alt+F4) means it shouldn't come back after a
-                // restart. Quitting keeps them, like Windows Sticky Notes.
-                WindowEvent::CloseRequested { .. } if sticky && !quitting => {
-                    if let Some(w) = this() { stickies::forget_window(&w); }
+                // restart. Quitting keeps them, like Windows Sticky Notes. An open title or
+                // details box saves first; if it can't, the note stays unless the user chooses
+                // to close it anyway.
+                WindowEvent::CloseRequested { api, .. } if sticky && !quitting => {
+                    api.prevent_close();
+                    let app = window.app_handle().clone();
+                    let label = window.label().to_string();
+                    std::thread::spawn(move || {
+                        let failed = flush_windows(&app, std::slice::from_ref(&label));
+                        if !failed.is_empty() && !confirm_unsaved(&app, &label, "This sticky note has an edit that isn't saved. Close it anyway and lose it?", "Close anyway") { return; }
+                        if let Some(w) = app.get_webview_window(&label) {
+                            stickies::forget_window(&w);
+                            let _ = w.destroy();
+                        }
+                    });
                 }
                 WindowEvent::Moved(_) | WindowEvent::Resized(_) if sticky && !quitting => {
                     if let Some(w) = this() { stickies::remember(&w); }
@@ -195,7 +207,7 @@ struct QuitWait { waiting: HashSet<String>, failed: Option<String> }
 /// If one couldn't save, the quit stops and that window comes forward with its text still in it.
 /// A window that never answers (hung) doesn't keep TinyTasks open forever.
 fn flush_then_quit(app: AppHandle) {
-    std::thread::spawn(move || match flush_all(&app) {
+    std::thread::spawn(move || match flush_all(&app, ("A TinyTasks window didn't confirm that its edits are saved. Quit anyway?", "Quit anyway")) {
         Ok(()) => app.exit(0),
         // Stay open: the next quit asks every window again.
         Err(_) => QUIT_FLUSHED.store(false, std::sync::atomic::Ordering::SeqCst),
@@ -205,7 +217,7 @@ fn flush_then_quit(app: AppHandle) {
 /// Asks every task window to save what was typed and waits for their answers. If one couldn't
 /// save, that window comes forward with its text still in it and this returns its label. Not on
 /// the main thread: the answers arrive there.
-fn flush_all(app: &AppHandle) -> Result<(), String> {
+fn flush_all(app: &AppHandle, unanswered: (&str, &str)) -> Result<(), String> {
     let waiting: HashSet<String> = app.webview_windows().into_keys().filter(|l| l == "main" || stickies::is_sticky(l)).collect();
     if let Ok(mut q) = QUIT_WAITING.lock() { *q = Some(QuitWait { waiting, failed: None }); }
     let _ = app.emit("flush-before-quit", ());
@@ -223,7 +235,14 @@ fn flush_all(app: &AppHandle) -> Result<(), String> {
             }
             return Err(label);
         }
-        if done || std::time::Instant::now() >= deadline { break; }
+        if done { break; }
+        if std::time::Instant::now() >= deadline {
+            // A window that never answered may still hold typing: don't go on over it unasked.
+            if let Ok(mut q) = QUIT_WAITING.lock() { *q = None; }
+            let label = state_waiting_label(app);
+            if !confirm_unsaved(app, &label, unanswered.0, unanswered.1) { return Err(label); }
+            return Ok(());
+        }
     }
     if let Ok(mut q) = QUIT_WAITING.lock() { *q = None; }
     Ok(())
@@ -232,7 +251,8 @@ fn flush_all(app: &AppHandle) -> Result<(), String> {
 /// Before installing an update: every window saves what was typed, and the quit that follows
 /// doesn't ask again. Not on the main thread. If something can't be saved, nothing is installed.
 pub fn save_before_update(app: &AppHandle) -> Res<()> {
-    flush_all(app).map_err(|_| "Some typing couldn't be saved, so TinyTasks didn't update. Save it and try again.".to_string())?;
+    flush_all(app, ("A TinyTasks window didn't confirm that its edits are saved. Update anyway?", "Update anyway"))
+        .map_err(|_| "Some typing couldn't be saved, so TinyTasks didn't update. Save it and try again.".to_string())?;
     QUIT_FLUSHED.store(true, std::sync::atomic::Ordering::SeqCst);
     Ok(())
 }
@@ -240,6 +260,57 @@ pub fn save_before_update(app: &AppHandle) -> Res<()> {
 /// The update didn't install after all: quitting asks windows to save again.
 pub fn update_cancelled() {
     QUIT_FLUSHED.store(false, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// The main window, or failing that any task window, to show beside a question while quitting.
+fn state_waiting_label(app: &AppHandle) -> String {
+    if app.get_webview_window("main").is_some() { return "main".into(); }
+    app.webview_windows().into_keys().find(|l| stickies::is_sticky(l)).unwrap_or_default()
+}
+
+/// Asks the given windows to save anything typed and waits for their answers. Returns the
+/// windows that couldn't (or didn't answer in time, which counts the same). Not on the main thread.
+fn flush_windows(app: &AppHandle, labels: &[String]) -> Vec<String> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    let id = NEXT.fetch_add(1, Ordering::Relaxed);
+    let (tx, rx) = std::sync::mpsc::channel();
+    if let Ok(mut f) = FLUSHES.lock() { f.get_or_insert_with(Default::default).insert(id, tx); }
+    for label in labels { let _ = app.emit_to(label.as_str(), "flush-request", id); }
+    let mut pending: HashSet<String> = labels.iter().filter(|l| app.get_webview_window(l).is_some()).cloned().collect();
+    let mut failed = Vec::new();
+    let deadline = std::time::Instant::now() + Duration::from_secs(15);
+    while !pending.is_empty() {
+        let left = deadline.saturating_duration_since(std::time::Instant::now());
+        match rx.recv_timeout(left) {
+            Ok((label, ok)) => { if pending.remove(&label) && !ok { failed.push(label); } }
+            Err(_) => break,
+        }
+    }
+    if let Ok(mut f) = FLUSHES.lock() { if let Some(m) = f.as_mut() { m.remove(&id); } }
+    failed.extend(pending);
+    failed
+}
+
+type FlushReplies = std::collections::HashMap<u64, std::sync::mpsc::Sender<(String, bool)>>;
+static FLUSHES: std::sync::Mutex<Option<FlushReplies>> = std::sync::Mutex::new(None);
+
+/// A window's answer to `flush-request`: whether everything typed in it is saved.
+#[tauri::command]
+fn flush_done(window: tauri::WebviewWindow, id: u64, ok: bool) {
+    if let Ok(f) = FLUSHES.lock() {
+        if let Some(tx) = f.as_ref().and_then(|m| m.get(&id)) { let _ = tx.send((window.label().to_string(), ok)); }
+    }
+}
+
+/// Brings `label`'s window forward and asks before a step that would throw away its unsaved
+/// edit. Not on the main thread.
+fn confirm_unsaved(app: &AppHandle, label: &str, message: &str, go: &str) -> bool {
+    use tauri_plugin_dialog::{MessageDialogButtons, MessageDialogKind};
+    if let Some(w) = app.get_webview_window(label) { let _ = w.show(); let _ = w.set_focus(); }
+    app.dialog().message(message).title("An edit isn't saved").kind(MessageDialogKind::Warning)
+        .buttons(MessageDialogButtons::OkCancelCustom(go.to_string(), "Cancel".to_string()))
+        .blocking_show()
 }
 
 /// A window that closed while quitting has nothing left to save.
@@ -566,6 +637,14 @@ fn add_task(app: AppHandle, title: String, mydesk: bool, chat: Option<String>, d
 
 /// The error for an edit whose starting text changed meanwhile (the window looks for it).
 const EDIT_CONFLICT: &str = "Changed somewhere else while you were editing.";
+const TASK_SWAPPED: &str = "This task was replaced in the list file while you were editing (the file changed on another computer or in another app). Your text is still here.";
+
+/// Puts two versions of a task's title or details together line by line (see merge.rs): the
+/// text, or null when they changed the same lines. Used for text that arrives while typing.
+#[tauri::command]
+fn merge_text(base: String, mine: String, theirs: String) -> Option<String> {
+    crate::merge::merge3(&base, &mine, &theirs)
+}
 
 /// The user rewording a task or its details (any task, agents' included).
 ///
@@ -573,18 +652,38 @@ const EDIT_CONFLICT: &str = "Changed somewhere else while you were editing.";
 /// somewhere else meanwhile (an agent, another window, another computer), nothing is saved and
 /// the edit gets a conflict to settle, rather than silently replacing the newer text.
 #[tauri::command]
-fn edit_task(app: AppHandle, id: i64, title: Option<String>, details: Option<String>, chat: Option<String>, expected_source: Option<serde_json::Value>, expected: Option<String>) -> Res<Vec<Task>> {
+#[allow(clippy::too_many_arguments)]
+fn edit_task(app: AppHandle, id: i64, title: Option<String>, details: Option<String>, chat: Option<String>, expected_source: Option<serde_json::Value>, expected: Option<String>, expected_uid: Option<String>) -> Res<Vec<Task>> {
     let title = title.as_deref().map(str::trim);
     if title.is_some_and(str::is_empty) {
         return Err("A task needs a title.".into());
     }
-    let changes = store::Changes { title, details: details.as_deref(), chat: chat.as_deref(), ..Default::default() };
     store::change(|l| {
         let Some(current) = l.get(id) else { return Err("That task is gone.".into()) };
+        // The list file was replaced and this number is now another task: never write into it.
+        let same_task = match (&expected_uid, &current.uid) {
+            (Some(want), Some(have)) => want == have,
+            (Some(_), None) => false,
+            (None, _) => true,
+        };
+        if !same_task { return Err(TASK_SWAPPED.into()); }
+        let (mut title, mut details) = (title.map(str::to_string), details.clone());
         if let Some(expected) = &expected {
+            // Changed somewhere else since the edit began: put both together line by line when
+            // the task is surely the same one and they touch different lines; otherwise ask.
             let now = if title.is_some() { &current.title } else { &current.details };
-            if now != expected { return Err(EDIT_CONFLICT.into()); }
+            if now != expected {
+                let mine = title.as_deref().or(details.as_deref()).unwrap_or_default();
+                let merged = (expected_uid.is_some() && current.uid.is_some())
+                    .then(|| crate::merge::merge3(expected, mine, now)).flatten();
+                match merged {
+                    Some(m) if title.is_some() => title = Some(m),
+                    Some(m) => details = Some(m),
+                    None => return Err(EDIT_CONFLICT.into()),
+                }
+            }
         }
+        let changes = store::Changes { title: title.as_deref(), details: details.as_deref(), chat: chat.as_deref(), ..Default::default() };
         if let Some(expected) = &expected_source {
             let task=l.get(id).unwrap();
             if expected["chat"]!=task.chat || expected["parent_id"]!=serde_json::json!(task.parent_id) || expected["done_at"]!=serde_json::json!(task.done_at) {return Err("Task changed during dragging. Try again.".into());}
@@ -793,6 +892,10 @@ async fn pick_folder(app: AppHandle, window: tauri::WebviewWindow) -> Res<Option
     let start = store::path().ok().and_then(|p| p.parent().map(|p| p.to_path_buf())).unwrap_or_default();
     let picked = app.dialog().file().set_title("Where should TinyTasks keep your list?").set_directory(start.clone()).blocking_pick_folder();
     let Some(dir) = picked.and_then(|p| p.into_path().ok()) else { return Ok(None) };
+    // Anything typed belongs to the list it was typed in: save it before switching, or stay.
+    let open: Vec<String> = app.webview_windows().into_keys().filter(|l| l == "main" || stickies::is_sticky(l)).collect();
+    let failed = flush_windows(&app, &open);
+    if !failed.is_empty() { return Err("An edit couldn't be saved, so TinyTasks kept using this list. Save or cancel the edit, then try again.".into()); }
     let msg = store::use_folder(&dir)?;
     if store::path()?.parent() != Some(start.as_path()) {
         // Task IDs belong to a file. Don't let a note accidentally edit the same ID in another list.

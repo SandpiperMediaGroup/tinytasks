@@ -218,7 +218,9 @@ open, move, arrange, stack and unstack your sticky notes (`list_stickies`, `open
 `move_sticky`, `arrange_stickies`, `stack_stickies`, `unstack_sticky`, `close_sticky`,
 `show_stickies`), so "put that on a sticky note" works from a chat. Those need TinyTasks running and
 start it quietly if it isn't. `set_desk` is an untimed
-suggestion shortcut; both desk-writing tools wait for user review. Tool access and remembering
+suggestion shortcut; both desk-writing tools wait for user review. `update_task` needs the title
+(and, when replacing details, the details) the agent last read, and `remove_tasks` needs each
+task's title, so a stale read never overwrites or removes a task the user changed. Tool access and remembering
 to use it are separate steps.
 Save the following in each agent's supported persistent memory or instructions (for example,
 `CLAUDE.md` or `AGENTS.md`, at the scope where you want it to apply):

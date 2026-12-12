@@ -21,6 +21,8 @@ mod launch;
 mod mcp;
 mod menu;
 mod notify;
+mod otherapps;
+mod selfupdate;
 mod trayicon;
 mod traypreview;
 mod updates;

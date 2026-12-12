@@ -124,26 +124,12 @@ if (noteId != null) {
 // links fold into a chip, details into one line, and the last subtasks into "+N more". Resizing
 // the window shows more or less; "+N more" or the links chip grows it to fit everything.
 
-const STICKY_ICONS = {
-  due: '<svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>',
-  done: '<svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
-  link: '<svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>',
-};
-
 /** A list's tint: 0 keeps the theme's sticky color, 1 to 5 mix in a color. Tasks without a list keep it. */
 function stickyTint(chat) {
   if (!chat) return 0;
   let h = 0;
   for (const c of chat) h = (h * 31 + c.codePointAt(0)) >>> 0;
   return h % 6;
-}
-
-function stickyChip(cls, html, title) {
-  const el = document.createElement(cls === "button" ? "button" : "span");
-  el.className = "chip";
-  el.innerHTML = html;
-  if (title) el.title = title;
-  return el;
 }
 
 function fitSticky() {
@@ -165,28 +151,26 @@ function fitSticky() {
   for (const s of subs) s.classList.remove("folded");
   const links = root.querySelector(":scope > .details .detail-links");
   const hasLinks = !!links && !links.hidden && links.childElementCount > 0;
-  const chipList = [];
-  if (t.due && !t.done_at) {
-    const n = daysUntil(t.due);
-    const due = stickyChip("span", STICKY_ICONS.due + `<span>${dueText(t.due)}</span>`, `Due ${dueLong(t.due)}`);
-    if (n <= 0) due.dataset.when = n < 0 ? "late" : "today";
-    chipList.push(due);
-  }
-  if (t.priority != null) { const p = stickyChip("span", `P${t.priority}`, `Priority ${t.priority}`); p.dataset.p = t.priority; chipList.push(p); }
-  if (kids.length) chipList.push(stickyChip("span", STICKY_ICONS.done + `${kids.filter(k => k.done_at != null).length}/${kids.length}`, `${kids.filter(k => k.done_at != null).length} of ${kids.length} subtasks done`));
-  const linkChip = hasLinks ? stickyChip("button", STICKY_ICONS.link + links.childElementCount, "Show links") : null;
-  if (linkChip) { linkChip.hidden = true; linkChip.onclick = e => { e.stopPropagation(); growSticky(); }; chipList.push(linkChip); }
-  chips.replaceChildren(...chipList);
+  // The bottom of the note is the task's row, rearranged: list, agent, due date and time on the
+  // left, priority on the right. They are the row's own controls, so they click the same way.
+  const line = root.querySelector(":scope > .line");
+  // (Moved here once per drawing of the row; a refit keeps them.)
+  const sub = line.querySelector(".sub"), prio = line.querySelector(".row-status > .prio");
+  if (sub || prio) chips.replaceChildren(...[sub, prio].filter(Boolean));
 
   if (body.classList.contains("collapsed")) return;
   const limit = () => (chips.childElementCount ? chips.getBoundingClientRect().top : innerHeight) - 6;
   const bottom = () => root.getBoundingClientRect().bottom;
-  if (bottom() > limit() && hasLinks) { body.classList.add("fold-links"); linkChip.hidden = false; }
+  if (bottom() > limit() && hasLinks) body.classList.add("fold-links");
   if (bottom() > limit()) body.classList.add("fold-details");
-  if (bottom() <= limit()) return;
-  const more = Object.assign(document.createElement("button"), { id: "sticky-more", type: "button" });
+  const text = root.querySelector(":scope > .details .body:not(.placeholder)");
+  const folded = body.classList.contains("fold-links") || (!!text && text.scrollHeight > text.clientHeight + 1);
+  if (bottom() <= limit() && !folded) return;
+  const more = Object.assign(document.createElement("button"), { id: "sticky-more", type: "button", textContent: "More" });
+  more.title = "Make the sticky note big enough to show everything";
   more.onclick = e => { e.stopPropagation(); growSticky(); };
-  root.querySelector(":scope > .details .subtask-list")?.after(more);
+  const list = root.querySelector(":scope > .details .subtask-list");
+  if (list && subs.length) list.after(more); else root.querySelector(":scope > .details .details-pad")?.append(more);
   let hidden = 0;
   for (const s of subs.slice().reverse()) {
     if (bottom() <= limit()) break;
@@ -194,8 +178,6 @@ function fitSticky() {
     hidden++;
     more.textContent = `+${hidden} more`;
   }
-  if (!hidden) more.remove();
-  more.title = "Make the sticky note big enough to show everything";
 }
 
 /** Grows the window until the whole task shows (up to most of the screen). */

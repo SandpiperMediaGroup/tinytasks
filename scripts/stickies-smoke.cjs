@@ -138,8 +138,17 @@ function installMock() {
     const busy = await context.newPage();
     busy.on('pageerror', e => errors.push(e.message));
     await busy.goto(`${url}?task=6`);
-    await busy.locator('#sticky-chips .chip').first().waitFor();
-    assert.deepEqual(await busy.locator('#sticky-chips .chip').evaluateAll(els => els.filter(el => !el.hidden).map(el => el.textContent)), ['Today', 'P1', '2/6', '1'], 'chips: due, priority, progress, links');
+    await busy.locator('#sticky-chips .sub').waitFor();
+    assert.equal(await busy.locator('#sticky-chips .chat').textContent(), 'Kitchen', 'the bottom is the row: list,');
+    assert.equal(await busy.locator('#sticky-chips .due').innerText(), 'Today', 'due date,');
+    assert.equal(await busy.locator('#sticky-chips .prio').textContent(), 'P1', 'and priority');
+    assert.equal(await busy.locator('.subtask-count:visible').count(), 0, 'no subtask count: the strip check shows progress');
+    // They are the row's own controls.
+    await busy.locator('#sticky-chips .prio').click();
+    assert.equal(await busy.locator('#prio-menu').isVisible(), true);
+    await busy.keyboard.press('Escape');
+    await busy.evaluate(() => window.dispatchEvent(new Event('resize')));
+    assert.equal(await busy.locator('#sticky-chips .due').count(), 1, 'a refit keeps them');
     assert.equal(await busy.evaluate(() => document.body.classList.contains('fold-links') && document.body.classList.contains('fold-details')), true, 'links and details fold first');
     const more = await busy.locator('#sticky-more').textContent();
     const shown = await busy.locator('.note-root .subtask:not(.folded)').count();

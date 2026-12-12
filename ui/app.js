@@ -580,7 +580,16 @@ const tasksForView = (name) => name === "desk" && desk.state
   ? desk.entries(tasks).map(item => tasks.find(task => task.id === item.id))
   : tasks.filter(t => (name === "desk" || name === "stickies" || t.parent_id == null) && VIEWS[name].show(t));
 
+// Rows glide to their new places when tasks finish, arrive, or are dropped somewhere else, and a
+// newly chosen list or view fades in as a whole. Sticky notes measure themselves, so they skip it.
+let viewSwitched = false;
+const taskMotionKey = el => el.matches(".task") ? `t${el.dataset.taskId}` : `h${el.textContent}`;
 function render() {
+  if (document.body.classList.contains("sticky-note")) return renderNow();
+  if (viewSwitched) { viewSwitched = false; renderNow(); motion.fadeIn($("main")); return; }
+  motion.flip($("open"), ".task, #open > section > h2", taskMotionKey, renderNow);
+}
+function renderNow() {
   if (editingId != null || draggingSubtask != null || draggingTask != null || reorderingList) return;
   if (taskMenuId != null) closeFloating();
   const v = VIEWS[view];
@@ -632,7 +641,8 @@ function render() {
           toggle.classList.add("just-toggled");
           clearTimeout(toggle.turnTimer);
           toggle.turnTimer = setTimeout(() => toggle.classList.remove("just-toggled"), 200);
-          ul.hidden = !ul.hidden;
+          // Like TinyNotes' groups: the sections below glide, and opened rows fade in.
+          motion.flip($("open"), ".task, #open > section > h2", taskMotionKey, () => { ul.hidden = !ul.hidden; });
           toggle.setAttribute("aria-expanded", !ul.hidden);
           ul.hidden ? collapsedGroups.add(key) : collapsedGroups.delete(key);
           store.set("collapsedGroups", JSON.stringify([...collapsedGroups]));
@@ -690,8 +700,12 @@ function orderedChats() {
   const names = allChats();
   return [...listOrder.filter((name, i) => names.includes(name) && listOrder.indexOf(name) === i), ...names.filter(name => !listOrder.includes(name))];
 }
+const sidebarMotionKey = el => el.dataset.chat != null ? `c${el.dataset.chat}` : `v${el.querySelector(".nav-label")?.textContent}`;
 function renderSidebar() {
   if (reorderingList) return;
+  motion.flip($("sidebar"), "#primary-nav > button, #list-nav > .sidebar-list", sidebarMotionKey, renderSidebarNow);
+}
+function renderSidebarNow() {
   $("sidebar").hidden = !sidebarVisible || !sidebarWidth.matches || noteId != null;
   $("sidebar-resizer").hidden = $("sidebar").hidden;
   document.body.classList.toggle("with-sidebar", !$("sidebar").hidden);
@@ -758,6 +772,7 @@ async function selectView(name, chat = null) {
   if (editingId != null && !await finishEditing?.(true)) return;
   if (!form.hidden) { if (input.value.trim() && !await saveNewTask()) return; closeNew(); }
   expanded.clear();
+  if (view !== name || selectedChat !== chat) viewSwitched = true;
   view = name; selectedChat = chat;
   store.set("view", view); store.set("selectedList", JSON.stringify(chat));
   useViewLayout(); closeFloating(); render();
@@ -767,7 +782,7 @@ async function selectView(name, chat = null) {
 async function toggleSidebar() {
   sidebarVisible = !sidebarVisible;
   store.set("sidebar", sidebarVisible ? "1" : "0");
-  closeFloating(); renderSidebar();
+  closeFloating(); motion.sidebar($("sidebar"), [$("main"), $("view-title")], renderSidebar, { band: document.querySelector("header .head-side") });
   if (sidebarVisible) await expandForSidebar();
 }
 $("sidebar-button").onclick = toggleSidebar;

@@ -8,6 +8,11 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 (async () => {
   const browser = await chromium.launch({ headless: true, executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE });
   try {
+    // Rows glide and views fade (ui/motion.js). Measurements in these checks would land mid-glide,
+    // so every window here runs with reduced motion unless it asks otherwise; motion-interactions
+    // turns motion on to check it.
+    const newContext = browser.newContext.bind(browser);
+    browser.newContext = (options = {}) => newContext({ reducedMotion: 'reduce', ...options });
     const context = await browser.newContext({ viewport: { width: 360, height: 620 }, colorScheme: 'dark' });
     const installMock = () => {
       const now = Date.now() / 1000;
@@ -188,6 +193,11 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     }
     if (process.env.LIST_INTERACTIONS_ONLY) {
       await require('./list-interactions.cjs')(browser, installMock, url, errors);
+      assert.deepEqual(errors, []);
+      return;
+    }
+    if (process.env.MOTION_INTERACTIONS_ONLY) {
+      await require('./motion-interactions.cjs')(browser, installMock, url, errors);
       assert.deepEqual(errors, []);
       return;
     }
@@ -932,6 +942,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     await require('./sidebar-interactions.cjs')(browser, installMock, url, errors);
     await require('./desk-interactions.cjs')(browser, installMock, url, errors);
     await require('./scroll-interactions.cjs')(browser, installMock, url, errors);
+    await require('./motion-interactions.cjs')(browser, installMock, url, errors);
     assert.deepEqual(errors, []);
     console.log('PASS: display/group persistence, editing and retry, notes, subtasks, My desk, drag/keyboard order, grouping and ordering in both directions, per-view layouts, preference migration, progress, compact alignment, hover/focus controls, narrow layout, themes, settings keyboard access, theme persistence and note syncing, shared task menus, context-click and keyboard actions, growing task/subtask entry, resizing, and composition handling.');
   } finally { await browser.close(); }

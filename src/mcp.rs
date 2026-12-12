@@ -36,7 +36,7 @@ pub fn run() {
                     "protocolVersion": params["protocolVersion"].as_str().unwrap_or("2025-06-18"),
                     "capabilities": { "tools": {} },
                     "serverInfo": { "name": "tinytasks", "version": env!("CARGO_PKG_VERSION") },
-                    "instructions": "TinyTasks holds HUMAN actions, not your own execution plan. Discover existing lists with list_lists and tasks with list_tasks_page; reuse/update before creating. Prefer create_tasks with an existing destination_list (Personal by default). Create a list only for an intentional continuing home or explicit user request, with create_list and purpose. Keep source conversation identity separate from destination. Related steps belong as subtasks. Use priority sparingly. Modern writes require source and stable request_id for retries. For legacy tasks use ensure_task_identity with the discovery snapshot. For daily planning call get_desk, begin_desk_planning, report_desk_planning at meaningful working stages within five minutes, then submit_desk_plan; only the human accepts. Optional: publish_question on an existing task when you want the user to answer in TinyTasks; poll list_question_responses and acknowledge receipt. Defaults never submit. There are no native agent hooks or automatic wake-ups. Legacy add_tasks/list_tasks/update_task retain older behavior; prefer the modern tools."
+                    "instructions": "TinyTasks holds HUMAN actions, not your own execution plan. Discover existing lists with list_lists and tasks with list_tasks_page; reuse/update before creating. Prefer create_tasks with an existing destination_list (Personal by default). Create a list only for an intentional continuing home or explicit user request, with create_list and purpose. Keep source conversation identity separate from destination. Related steps belong as subtasks. Use priority sparingly. Modern writes require source and stable request_id for retries. For legacy tasks use ensure_task_identity with the discovery snapshot. For daily planning call get_desk, begin_desk_planning, report_desk_planning at meaningful working stages within five minutes, then submit_desk_plan; only the human accepts. Optional: publish_question on an existing task when you want the user to answer in TinyTasks; poll list_question_responses and acknowledge receipt. Defaults never submit. There are no native agent hooks or automatic wake-ups. Legacy add_tasks/list_tasks/update_task retain older behavior; prefer the modern tools. The sticky note tools (list_stickies and the others) change windows on the user's screen: use them only when the user asks to put a task on a sticky note or to look at or organize their sticky notes."
                 }))
             }
             "ping" => Ok(json!({})),
@@ -209,6 +209,7 @@ fn tools() -> Value {
         }
     ]);
     tools.as_array_mut().unwrap().extend(modern_tools());
+    tools.as_array_mut().unwrap().extend(sticky_tools());
     tools
 }
 
@@ -270,6 +271,8 @@ fn call(client: &str, params: &Value) -> Value {
         "set_desk" => set_desk(client, args),
         "complete_tasks" => for_ids(args, |l, id| l.set_done(id, true), "Checked off"),
         "remove_tasks" => for_ids(args, |l, id| l.delete(id), "Removed"),
+        "list_stickies" | "open_sticky" | "move_sticky" | "arrange_stickies" | "stack_stickies" | "unstack_sticky" | "close_sticky" | "show_stickies" =>
+            stickies(name, args).map(|v| serde_json::to_string_pretty(&v).unwrap_or_default()),
         other => Err(format!("unknown tool: {other}")),
     };
     match res {
@@ -351,6 +354,7 @@ fn update_task(args: &Value) -> Result<String, String> {
         priority,
         due,
         mydesk: args["mydesk"].as_bool(),
+        color: None,
     };
     let ordered = args.get("ordered").map(|v| v.as_bool().ok_or("`ordered` must be true or false")).transpose()?;
     if store::change(|list| {
@@ -388,6 +392,84 @@ fn set_desk(client: &str, args: &Value) -> Result<String, String> {
     store::change(|list| desk::legacy_suggest(list, &store::today(), client, items))?;
     crate::launch::ensure_app_running();
     Ok("Suggested these tasks for today's My Desk. Waiting for the user's Accept/Decline.".into())
+}
+
+fn sticky_tools() -> Vec<Value> {
+    let id = json!({ "type": "integer", "description": "The task's id (from list_tasks or list_tasks_page)." });
+    let geometry = |required: Option<&str>| {
+        let mut v = json!({ "type": "object", "properties": {
+            "id": id.clone(), "x": { "type": "number" }, "y": { "type": "number" },
+            "width": { "type": "number", "minimum": crate::stickies::MIN_WIDTH }, "height": { "type": "number", "minimum": crate::stickies::MIN_HEIGHT }
+        } });
+        if let Some(r) = required { v["required"] = json!([r]); }
+        v
+    };
+    let only_id = json!({ "type": "object", "properties": { "id": id.clone() }, "required": ["id"] });
+    vec![
+        json!({ "name": "list_stickies", "annotations": { "readOnlyHint": true }, "inputSchema": { "type": "object", "properties": {} },
+            "description": "See the user's sticky notes: each sticky note window on their desktop, top to bottom, with its front task, the tasks stacked behind it (furthest first), where it is and its size, and the screens' usable areas. Positions and sizes are logical pixels. Use the sticky note tools only when the user asks about their sticky notes." }),
+        json!({ "name": "open_sticky", "inputSchema": geometry(Some("id")),
+            "description": "Put a task on the user's desktop as a sticky note, or bring its sticky note forward (to the front of its stack). For \"put that on a sticky note\", find the task (or create it with create_tasks) and then open it here. Without x and y it goes beside the other sticky notes. Only when the user asks." }),
+        json!({ "name": "move_sticky", "inputSchema": geometry(Some("id")),
+            "description": "Move or resize the sticky note window holding a task (a stack moves as one). Give any of x, y (its top left), width and height, in logical pixels; see list_stickies for the screens. Only when the user asks." }),
+        json!({ "name": "arrange_stickies", "inputSchema": { "type": "object", "properties": {} },
+            "description": "Line up every sticky note in rows from the top right of the screen, keeping their sizes and reading order (the same as Arrange Sticky Notes in the app). Only when the user asks." }),
+        json!({ "name": "stack_stickies", "inputSchema": { "type": "object", "properties": { "ids": { "type": "array", "items": { "type": "integer" }, "minItems": 2, "description": "Task ids, front first." } }, "required": ["ids"] },
+            "description": "Stack tasks into one sticky note window: the first in front, the rest behind it in the order given. Uses the window of the first of them that's already a sticky note; tasks that aren't sticky notes yet join the stack. Only when the user asks." }),
+        json!({ "name": "unstack_sticky", "inputSchema": only_id.clone(),
+            "description": "Take a task out of its stack as its own sticky note, beside the stack. Only when the user asks." }),
+        json!({ "name": "close_sticky", "inputSchema": only_id,
+            "description": "Close a task's sticky note (only that task, when it's in a stack). The task itself stays on the list. Only when the user asks." }),
+        json!({ "name": "show_stickies", "inputSchema": { "type": "object", "properties": { "visible": { "type": "boolean" } }, "required": ["visible"] },
+            "description": "Hide every sticky note, or show them all again. Only when the user asks." }),
+    ]
+}
+
+/// The sticky note tools: the running app does the work (see agent_stickies.rs); here the tasks
+/// are checked first and the answer gets their titles.
+fn stickies(name: &str, args: &Value) -> Result<Value, String> {
+    use crate::agent_stickies::ask;
+    let list = store::load()?;
+    let task = |v: &Value| -> Result<(String, String), String> {
+        let id = id_of(v).ok_or("`id` must be a task id")?;
+        let t = list.get(id).ok_or_else(|| format!("No task #{id}."))?;
+        Ok((id.to_string(), t.title))
+    };
+    let geometry = |mut v: Value| {
+        for k in ["x", "y", "width", "height"] { if let Some(n) = args[k].as_f64() { v[k] = json!(n); } }
+        v
+    };
+    let answer = match name {
+        "list_stickies" => ask("list", json!({}))?,
+        "open_sticky" => { let (p, t) = task(&args["id"])?; ask("open", geometry(json!({"path": p, "title": t})))? }
+        "move_sticky" => { let (p, _) = task(&args["id"])?; ask("move", geometry(json!({"path": p})))? }
+        "arrange_stickies" => ask("arrange", json!({}))?,
+        "stack_stickies" => {
+            let ids = args["ids"].as_array().ok_or("`ids` must be an array")?;
+            let mut paths = Vec::new();
+            let mut titles = serde_json::Map::new();
+            for v in ids { let (p, t) = task(v)?; titles.insert(p.clone(), json!(t)); paths.push(p); }
+            ask("stack", json!({"paths": paths, "titles": titles}))?
+        }
+        "unstack_sticky" => { let (p, t) = task(&args["id"])?; ask("unstack", json!({"path": p, "title": t}))? }
+        "close_sticky" => { let (p, _) = task(&args["id"])?; ask("close", json!({"path": p}))? }
+        _ => ask("show", json!({"visible": args["visible"].as_bool().ok_or("`visible` must be true or false")?}))?,
+    };
+    // Tasks by id and title, as the other tools show them.
+    let list = store::load().unwrap_or(list);
+    let show = |p: &Value| {
+        let id = id_of(p).unwrap_or(0);
+        let t = list.get(id);
+        json!({"id": id, "title": t.as_ref().map(|t| t.title.clone()).unwrap_or_default(), "done": t.is_some_and(|t| t.done_at.is_some())})
+    };
+    let mut answer = answer;
+    if let Some(all) = answer["stickies"].as_array_mut() {
+        for s in all {
+            s["front"] = show(&s["front"]);
+            if let Some(b) = s["behind"].as_array() { s["behind"] = json!(b.iter().map(show).collect::<Vec<_>>()); }
+        }
+    }
+    Ok(answer)
 }
 
 /// Links are one line, like the modern tools require: a line break in one could end the task's

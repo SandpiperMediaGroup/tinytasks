@@ -90,7 +90,7 @@ try {
 } catch {}
 let tasks = [];
 let lastJson = "";
-const desk = new DeskController({ invoke, refresh: () => refresh(), place, finishEditing: async () => editingId == null || await finishEditing?.(true) });
+const desk = new DeskController({ invoke, refresh: () => refresh(), place, finishEditing: async () => editingId == null || await finishEditing?.(true), count: () => tasksForView("desk").length });
 const questions = new QuestionController(invoke, notice);
 const childrenOf = (id) => tasks.filter(t => t.parent_id === id).sort((a, b) => a.position - b.position || a.id - b.id);
 let draggingSubtask = null;
@@ -569,11 +569,11 @@ function groupsOf(open) {
 }
 
 const VIEWS = {
-  all: { name: "Tasks", empty: "All clear.", show: (t) => t.done_at == null },
+  all: { name: "All Tasks", empty: "All clear.", show: (t) => t.done_at == null },
   desk: { name: "My Desk", empty: "Nothing on your desk.", show: (t) => t.done_at == null && t.mydesk },
   today: { name: "Today", empty: "Nothing due today.", show: t => t.done_at == null && t.due && daysUntil(t.due) <= 0 },
   upcoming: { name: "Upcoming", empty: "Nothing upcoming.", show: t => t.done_at == null && t.due && daysUntil(t.due) > 0 },
-  done: { name: "Completed", empty: "Nothing finished this week.", show: (t) => t.done_at != null },
+  done: { name: "All Completed", empty: "Nothing finished this week.", show: (t) => t.done_at != null },
   stickies: { name: "Stickies", empty: "Tasks you open as sticky notes show up here.", show: (t) => typeof stickyIds !== "undefined" && stickyIds.has(t.id) },
 };
 const tasksForView = (name) => name === "desk" && desk.state
@@ -1244,6 +1244,7 @@ new ResizeObserver(() => {
   $("main").querySelectorAll("textarea").forEach(fitEntry);
 }).observe($("main"));
 $("add").onclick = () => openNewTask(false);
+$("create-new").onclick = () => openNewTask(false);
 function openNewTask(atEnd = false) {
   if (noteId != null || problem) return;
   if (view === "done") { view = "all"; store.set("view", view); useViewLayout(); render(); }
@@ -1669,6 +1670,28 @@ taskMenu.onclick = async e => {
   }
   focusTask(t.id);
 };
+// ---- sticky note colors ----
+// Like Windows Sticky Notes: a row of colors in a sticky note's ⋯ (kept out of the task menu). The
+// color is kept on the task's line as @color(purple); the main window shows tasks the same.
+const COLORS = [["", "Theme color"], ["yellow", "Yellow"], ["green", "Green"], ["pink", "Pink"], ["purple", "Purple"], ["blue", "Blue"], ["gray", "Gray"]];
+for (const box of document.querySelectorAll(".swatches")) {
+  box.innerHTML = COLORS.map(([id, name]) => `<button type="button" class="swatch" role="menuitemradio" aria-checked="false" data-color="${id}" title="${name}" aria-label="${name}" style="--sw: var(${id ? `--sticky-${id}` : "--theme-note-surface"})"></button>`).join("");
+  box.onclick = async e => {
+    const b = e.target.closest(".swatch");
+    if (!b) return;
+    e.stopPropagation();
+    const id = noteId;
+    closeFloating();
+    $("sticky-menu").hidden = true;
+    const t = tasks.find(t => t.id === id);
+    if (!t || (t.color || "") === b.dataset.color) return;
+    await act("set_color", { id, color: b.dataset.color || null });
+  };
+}
+function markSwatches(menu, color) {
+  for (const b of menu.querySelectorAll(".swatch")) b.setAttribute("aria-checked", String(b.dataset.color === (color || "")));
+}
+
 function menuKeys(e, popup) {
   const items = [...popup.querySelectorAll('button:not([hidden]):not(:disabled)')];
   if (["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) {

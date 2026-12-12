@@ -97,12 +97,18 @@ Drag the empty header space to move the window.
   they're hidden, and clicking it brings them back. Hidden notes stay hidden after a restart.
   To use TinyTasks as sticky notes only, turn off **Open the main window at startup** in
   Settings › General; the tray icon, the Dock (macOS) or opening TinyTasks again brings it back.
+- **The tray shows the open count** on a little folded sticky in your theme's color, or a check
+  when nothing is open. Rest the pointer on it (macOS and Windows) for a small preview of
+  **My Desk** or **Today**; click the preview to open that view. Right-click the tray and pick
+  **Preview** › My Desk, Today or Off. Linux trays can't tell when the pointer is over them, so
+  there the same tasks are listed at the top of the tray's menu.
 - **Task sticky notes are little squares** (220 × 220), smaller than TinyNotes' notes. Each
   shows the title, details, and subtasks while they fit, with the task row's list, due date, and
   priority along the bottom (click them as you would in the list). When a task doesn't fit, links and
   details fold to one line and the last subtasks into **+N more**; click that to grow the note. Resize a note to
   show more or less, and double-click any corner (or click **Show less**) to make it a little square again.
-  Each list tints its notes with its own color.
+  Each list tints its notes with its own color. To pick a color yourself, click the **⋯** on a
+  sticky note's strip for a row of colors, like Windows Sticky Notes. The task list looks the same whatever a task's color.
 - **Display properties** (the sliders at the top right) lets you show or hide ID, agent,
   chat, priority, due date, added/completed time, and a details preview. Choices are remembered.
   Hover the row’s action button for the full added date; completed tasks also show their completion date.
@@ -113,7 +119,7 @@ Drag the empty header space to move the window.
   Auto follows the computer’s appearance while keeping your selected palette. The choice saves automatically and updates open sticky notes on this computer.
   The About section credits Evan Olson and Sandpiper Media Group, links to this open-source repository,
   and offers a link to [try TimeCal](https://trytimecal.com).
-- **+** adds your own task. The entry field wraps and grows as you type; Enter saves and Escape cancels. Subtask entry works the same way. Agents see those too.
+- **+** adds your own task, and so does **New task** at the top of the sidebar. The entry field wraps and grows as you type; Enter saves and Escape cancels. Subtask entry works the same way. Agents see those too.
 - **Priority** (P0 to P3) and a **due date** can be set by you (flag and calendar in the task menu)
   or by the agent.
 - **My Desk** is today's arrangement of existing tasks. An agent can suggest a plan for you to
@@ -206,7 +212,11 @@ configure Claude Desktop. For clients accepting the `mcpServers` JSON format:
 ```
 
 Agents get `add_tasks`, `list_tasks`, `update_task`, `complete_tasks`, `remove_tasks` and
-`get_desk`, `suggest_desk`, `set_desk`, plus `reorder_subtasks`. `set_desk` is an untimed
+`get_desk`, `suggest_desk`, `set_desk`, plus `reorder_subtasks`. When you ask, they can also see,
+open, move, arrange, stack and unstack your sticky notes (`list_stickies`, `open_sticky`,
+`move_sticky`, `arrange_stickies`, `stack_stickies`, `unstack_sticky`, `close_sticky`,
+`show_stickies`), so "put that on a sticky note" works from a chat. Those need TinyTasks running and
+start it quietly if it isn't. `set_desk` is an untimed
 suggestion shortcut; both desk-writing tools wait for user review. Tool access and remembering
 to use it are separate steps.
 Save the following in each agent's supported persistent memory or instructions (for example,
@@ -269,6 +279,7 @@ missing (the sync app isn't running), TinyTasks says so rather than starting a n
 | `@priority(0-3)` | 0 is most urgent |
 | `@due(YYYY-MM-DD)` | Due date |
 | `@mydesk(YYYY-MM-DD)` | On your desk that day only; `@mydesk(today)` gets the date filled in |
+| `@color(name)` | Sticky note color: yellow, green, pink, purple, blue or gray |
 | `@from(agent)` | Who added it; none means you did |
 | `@link(url)` | Back to the chat |
 | `@added`, `@done` | When, as `YYYY-MM-DD HH:MM` |
@@ -293,7 +304,7 @@ parent link is recovered as an ordinary task so it cannot disappear from the lis
 validation and review. After `cargo build`,
 run `python3 scripts/mcp-smoke.py` and `python3 scripts/agent-workflow-smoke.py` for the real agent protocol with temporary task/state folders. Set `TINYTASKS_SMOKE_BINARY` to check an exact packaged executable.
 With Playwright installed, `node scripts/ui-smoke.cjs` exercises the UI with a mocked desktop
-bridge. `PLAYWRIGHT_MODULE` and `PLAYWRIGHT_CHROMIUM_EXECUTABLE` may point to an existing install.
+bridge; `node scripts/tray-preview-smoke.cjs` checks the tray preview page. `PLAYWRIGHT_MODULE` and `PLAYWRIGHT_CHROMIUM_EXECUTABLE` may point to an existing install.
 `TINYTASKS_DATA_DIR` overrides the local settings/lock folder for isolated development checks.
 
 `node scripts/docs-screenshots.cjs` refreshes the README previews from the current UI using fictional

@@ -63,6 +63,22 @@ module.exports = async (browser, installMock, url, errors) => {
       return [icon.x + icon.width / 2 - button.x - button.width / 2, icon.y + icon.height / 2 - button.y - button.height / 2];
     });
     assert.ok(plus.every(offset => Math.abs(offset) <= .5), `New-list icon is off-center: ${plus}`);
+    // New task at the top of the sidebar opens the entry; hover moves nothing and keeps the text's weight.
+    const createNewLook = () => page.evaluate(() => { const b = document.getElementById('create-new'), r = b.getBoundingClientRect(), n = document.querySelector('#primary-nav button').getBoundingClientRect();
+      return [r.x, r.y, r.width, r.height, n.y, getComputedStyle(b).fontWeight, b.textContent.trim(), getComputedStyle(b).cursor]; });
+    const createNewBefore = await createNewLook();
+    assert.equal(createNewBefore[6], 'New task');
+    assert.equal(createNewBefore[7], 'pointer');
+    await page.hover('#create-new');
+    assert.deepEqual(await createNewLook(), createNewBefore);
+    // A press shrinks it a touch, like the apps' other buttons; the + doesn't turn.
+    await page.mouse.down();
+    await page.waitForFunction(() => getComputedStyle(document.getElementById('create-new')).scale === '0.97');
+    assert.equal(await page.locator('#create-new .create-dot').evaluate(el => getComputedStyle(el).transform), 'none');
+    await page.mouse.up();
+
+    assert.equal(await page.locator('#new-title').isVisible(), true);
+    await page.locator('#new-title').press('Escape');
     const divider = page.locator('#sidebar-resizer');
     const oldWidth = await page.locator('#sidebar').evaluate(el => el.getBoundingClientRect().width);
     const bounds = await divider.boundingBox();
@@ -87,7 +103,7 @@ module.exports = async (browser, installMock, url, errors) => {
     };
     await drag('Billing launch', 'Later');
     assert.deepEqual(await names(), [...before.filter(n => n !== 'Billing launch'), 'Billing launch']);
-    assert.equal(await page.locator('#heading').innerText(), 'Tasks');
+    assert.equal(await page.locator('#heading').innerText(), 'All Tasks');
     const reordered = await names();
     await drag('Personal', 'Billing launch', true);
     assert.deepEqual(await names(), reordered);
@@ -138,7 +154,7 @@ module.exports = async (browser, installMock, url, errors) => {
     await page.evaluate(() => { testState.failLists = false; });
     await action('Home & studio', 'archive');
     await page.waitForFunction(() => !testState.tasks.some(t => t.chat === 'Home & studio'));
-    await page.waitForFunction(() => document.querySelector('#heading').textContent === 'Tasks');
+    await page.waitForFunction(() => document.querySelector('#heading').textContent === 'All Tasks');
     assert.equal(await row('Home & studio').count(), 0);
     assert.deepEqual(await page.evaluate(() => testState.archives[0].tasks.map(t => t.id)), [1, 10]);
     assert.equal(await page.locator('#notice').isVisible(), false);
@@ -161,17 +177,17 @@ module.exports = async (browser, installMock, url, errors) => {
       testState.emit();
     });
     await page.locator('#primary-nav button').filter({ has: page.locator('.nav-label', { hasText: /^Completed$/ }) }).click();
-    await page.locator('#group').click(); await page.locator('#group-field').click();
+    await page.locator('#group').dispatchEvent('click'); await page.locator('#group-field').click();
     await page.locator('#layout-options [data-value="completed"]').click(); await page.keyboard.press('Escape');
     assert.deepEqual(await page.locator('.group-head').evaluateAll(els => els.map(el => el.innerText.trim())), ['Today', 'Yesterday'], 'open group headers show no count');
     assert.deepEqual(await page.locator('.group-head').evaluateAll(els => els.map(el => el.getAttribute('aria-label'))), ['Today, 1 tasks', 'Yesterday, 1 tasks'], 'screen readers still hear the count');
     assert.equal(await page.locator('.group-head .group-chevron svg').count(), 2, 'group headers use the SVG chevron');
     assert.equal(await page.locator('section').filter({ has: page.locator('.group-head', { hasText: 'Today' }) }).locator('.title-text').innerText(), 'Done today');
     await page.screenshot({ path: path.join(dir, 'completed-relative-groups.png') });
-    await page.locator('#group').click(); await page.locator('#group-direction').click(); await page.keyboard.press('Escape');
+    await page.locator('#group').dispatchEvent('click'); await page.locator('#group-direction').click(); await page.keyboard.press('Escape');
     assert.deepEqual(await page.locator('.group-head').evaluateAll(els => els.map(el => el.innerText.trim())), ['Yesterday', 'Today']);
     await all();
-    await page.locator('#group').click(); await page.locator('#group-field').click();
+    await page.locator('#group').dispatchEvent('click'); await page.locator('#group-field').click();
     assert.equal(await page.locator('#layout-options [data-value="completed"]').count(), 0);
     await page.keyboard.press('Escape');
 

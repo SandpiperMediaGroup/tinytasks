@@ -3,8 +3,9 @@
 TinyTasks and TinyNotes share one icon: a folded sticky note. Only the glyph differs
 (a check mark for TinyTasks, lines of text for TinyNotes). The installed icon is
 Parchment yellow; icons/themes/ holds one per theme, which the running app swaps in
-when the theme changes (see src/appicon.rs), and ui/app-icons/ holds small copies for
-the Windows and Linux header's menu button.
+when the theme changes (see src/appicon.rs), ui/app-icons/ holds small copies for
+the Windows and Linux header's menu button, and icons/tray/ holds blank notes that the
+TinyTasks tray draws its open count on.
 """
 from pathlib import Path
 from PIL import Image, ImageDraw
@@ -46,7 +47,7 @@ def u(v):
     return round(v * S / 100)
 
 
-def sticky(spec, edge=False):
+def sticky(spec, edge=False, glyph=GLYPH):
     color, ink = parts(spec)
     gradient = not isinstance(color[0], int)
     img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
@@ -72,7 +73,9 @@ def sticky(spec, edge=False):
     # Fold the bottom-right corner over, like a sticky note.
     d.polygon([(hi - f, hi), (hi, hi - f), (hi, hi)], fill=(0, 0, 0, 0))
     d.polygon([(hi - f, hi), (hi - f, hi - f), (hi, hi - f)], fill=fold)
-    if GLYPH == "check":
+    if glyph is None:
+        return img
+    if glyph == "check":
         pts = [(u(28), u(50)), (u(42), u(64)), (u(68), u(36))]
         w = u(10)
         d.line(pts, fill=ink, width=w, joint="curve")
@@ -90,12 +93,14 @@ def sticky(spec, edge=False):
 out = ROOT / "icons"
 themed = out / "themes"
 small = ROOT / "ui" / "app-icons"
-for p in (out, themed, small):
+tray = out / "tray"  # the note without its glyph; the tray draws the open count on it (src/trayicon.rs)
+for p in (out, themed, small, tray):
     p.mkdir(parents=True, exist_ok=True)
 for name, spec in THEMES.items():
     img = sticky(spec, name in EDGE)
     img.resize((256, 256), Image.LANCZOS).save(themed / f"{name}.png", optimize=True)
     img.resize((64, 64), Image.LANCZOS).save(small / f"{name}.png", optimize=True)
+    sticky(spec, name in EDGE, None).resize((256, 256), Image.LANCZOS).save(tray / f"{name}.png", optimize=True)
 img = sticky(THEMES["parchment"])
 for size, name in [(32, "32x32.png"), (128, "128x128.png"), (256, "128x128@2x.png"), (512, "icon.png")]:
     img.resize((size, size), Image.LANCZOS).save(out / name)

@@ -278,6 +278,13 @@ module.exports = async (browser, installMock, url, errors) => {
     await page.waitForFunction(() => document.querySelector('#sidebar').hidden);
     await settings.locator('#show-sidebar').check();
     await page.waitForFunction(() => !document.querySelector('#sidebar').hidden);
+    // Startup settings: hidden window off and sticky notes on by default, each saved on change.
+    assert.equal(await settings.locator('#start-hidden').isChecked(), false);
+    assert.equal(await settings.locator('#start-stickies').isChecked(), true);
+    await settings.locator('#start-hidden').check();
+    await settings.locator('#start-stickies').uncheck();
+    assert.deepEqual(await settings.evaluate(() => testState.calls.filter(c => c.cmd === 'set_startup').map(c => c.args)), [{ hidden: true }, { stickies: false }]);
+    assert.deepEqual(await settings.evaluate(() => testState.startup), { hidden: true, stickies: false });
     await settings.click('.settings-nav [data-section="agents"]');
     await settings.locator('#copy-mcp').click();
     assert.deepEqual(await settings.evaluate(() => JSON.parse(testClipboard)), { mcpServers: { tinytasks: { command: 'C:\\Program Files\\TinyTasks\\tinytasks.exe', args: ['mcp'] } } });

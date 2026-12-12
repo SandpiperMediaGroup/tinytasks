@@ -40,7 +40,7 @@ pub fn run(background: bool) {
 
     builder
         .invoke_handler(tauri::generate_handler![
-            get_show_tray, set_show_tray,
+            get_show_tray, set_show_tray, crate::startup::get_startup, crate::startup::set_startup,
             get_empty_list_cleanup, archive_empty_lists, get_task_questions, submit_question_response,
             list, add_task, edit_task, set_done, set_priority, set_due, set_desk, delete_task, open_link, open_detail_link, open_note,
             location, pick_folder, open_file, list_note, add_subtask, set_subtask_mode, reorder_subtasks, reorder_tasks, close_note, open_about_link,
@@ -92,15 +92,23 @@ pub fn run(background: bool) {
                 .build(app)?;
             if !tray_wanted() { set_tray(app.handle(), false); }
 
+            // Settings can start TinyTasks without the main window, for using it as sticky notes only.
+            let start_hidden = crate::startup::start_hidden();
             if !background {
-                show(app.handle());
+                if !start_hidden { show(app.handle()); }
                 if welcome { let _ = welcome_window(app.handle()); }
             }
             // Bring back the sticky notes that were open when TinyTasks last quit.
             let titles: std::collections::HashMap<String, String> = store::load()
                 .map(|l| l.tasks().map(|t| (t.id.to_string(), t.title.clone())).collect())
                 .unwrap_or_default();
-            stickies::restore(app.handle(), |id| titles.get(id).cloned());
+            stickies::restore(app.handle(), |id| titles.get(id).cloned(), crate::startup::stickies_at_start());
+            // Never start with nothing to show and no tray icon to come back from: that looks like
+            // TinyTasks didn't open. macOS always has the Dock.
+            if !background && start_hidden && !cfg!(target_os = "macos")
+                && !tray_wanted() && !crate::arrange::any_visible(app.handle()) {
+                show(app.handle());
+            }
             watch(app.handle().clone(), identity_just_registered);
             Ok(())
         })

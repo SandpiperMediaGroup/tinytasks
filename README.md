@@ -92,8 +92,10 @@ Drag the empty header space to move the window.
   metadata, or action strip. The main completion circle sits at the left of the top strip;
   the title and description stay aligned with the note edge, including while editing. Drag the thin top edge to move a note; its quiet close button
   becomes clearer on hover or keyboard focus. Notes use normal window stacking, and edits sync with the list.
-  Close a note to dismiss it without deleting the task. Notes last for the current app session;
-  use the menu’s note action again to reopen one.
+  Close a note to dismiss it without deleting the task. Open notes come back when TinyTasks
+  starts again. To use TinyTasks as sticky notes only, turn on **Start with the main window hidden**
+  in Settings › General and keep **Show sticky notes at startup** on; the tray icon, the Dock
+  (macOS) or opening TinyTasks again brings the main window back.
 - **Display properties** (the sliders at the top right) lets you show or hide ID, agent,
   chat, priority, due date, added/completed time, and a details preview. Choices are remembered.
   Hover the row’s action button for the full added date; completed tasks also show their completion date.

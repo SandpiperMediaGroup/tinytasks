@@ -10,6 +10,7 @@ if (/Mac/.test(navigator.platform)) {
   settings.classList.add("mac-titlebar");
   $("show-tray-label").textContent = "Show icon in the menu bar";
   $("show-tray-description").textContent = "Shows how many tasks are open. When it’s off, click TinyTasks in the Dock to bring the window back.";
+  $("start-hidden-description").textContent = "Click TinyTasks in the Dock to bring the window back.";
 }
 const trayInput = $("show-tray");
 invoke("get_show_tray").then(on => { trayInput.checked = on; }).catch(() => { trayInput.checked = true; });
@@ -17,6 +18,16 @@ trayInput.onchange = async () => {
   try { await invoke("set_show_tray", { on: trayInput.checked }); }
   catch { trayInput.checked = !trayInput.checked; }
 };
+// Startup: both saved per computer, like the tray icon.
+const startHidden = $("start-hidden"), startStickies = $("start-stickies");
+invoke("get_startup").then(s => { startHidden.checked = s.hidden; startStickies.checked = s.stickies; })
+  .catch(() => { startHidden.checked = false; startStickies.checked = true; });
+for (const [input, key] of [[startHidden, "hidden"], [startStickies, "stickies"]]) {
+  input.onchange = async () => {
+    try { await invoke("set_startup", { [key]: input.checked }); }
+    catch { input.checked = !input.checked; }
+  };
+}
 for (const link of settings.querySelectorAll("[data-about-link]")) {
   link.onclick = async e => {
     e.preventDefault();

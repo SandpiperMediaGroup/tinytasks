@@ -106,7 +106,7 @@ fn file() -> std::path::PathBuf {
 }
 
 fn library_key() -> Option<String> {
-    Some(store::path().to_string_lossy().into_owned())
+    store::path().ok().map(|p| p.to_string_lossy().into_owned())
 }
 
 /// Reads, changes and writes the current task file's list.
@@ -114,17 +114,31 @@ fn update(f: impl FnOnce(&mut Vec<Entry>)) {
     if let Some(key) = library_key() { update_in(&key, f); }
 }
 
+/// Changes the saved list for one task file. If `stickies.json` can't be read (damaged, locked),
+/// it's left as it is rather than replaced with only what's open now.
 fn update_in(key: &str, f: impl FnOnce(&mut Vec<Entry>)) {
     let key = key.to_string();
     let Ok(_guard) = LOCK.lock() else { return };
-    let mut saved: Saved = std::fs::read_to_string(file()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+    let mut saved: Saved = match read_saved() {
+        Ok(s) => s,
+        Err(e) => { eprintln!("TinyTasks: sticky notes weren't remembered: {e}"); return; }
+    };
     let list = saved.libraries.entry(key.clone()).or_default();
     let before = list.clone();
     f(list);
     if *list == before { return; }
     if list.is_empty() { saved.libraries.remove(&key); }
     if let Ok(json) = serde_json::to_string_pretty(&saved) {
-        let _ = crate::fsutil::replace(&file(), json.as_bytes());
+        if let Err(e) = crate::fsutil::replace(&file(), json.as_bytes()) { eprintln!("TinyTasks: sticky notes weren't remembered: {e}"); }
+    }
+}
+
+/// `stickies.json`: empty when it doesn't exist yet, an error when it can't be read.
+fn read_saved() -> Result<Saved, String> {
+    match std::fs::read_to_string(file()) {
+        Ok(s) => serde_json::from_str(&s).map_err(|e| format!("{} can't be read: {e}", file().display())),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Saved::default()),
+        Err(e) => Err(format!("Couldn't read {}: {e}", file().display())),
     }
 }
 
@@ -133,8 +147,7 @@ fn saved_list() -> Vec<Entry> {
 }
 
 fn saved_in(key: &str) -> Vec<Entry> {
-    let saved: Saved = std::fs::read_to_string(file()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
-    saved.libraries.get(key).cloned().unwrap_or_default()
+    read_saved().ok().and_then(|s| s.libraries.get(key).cloned()).unwrap_or_default()
 }
 
 /// The window label for a task's sticky window.
@@ -340,9 +353,15 @@ pub fn window_for(app: &AppHandle, path: &str) -> Option<WebviewWindow> {
 
 /// Reopens the sticky notes that were open when the app last quit. `title` looks up a task's
 /// title, or None if the task is gone (then it's forgotten).
-/// With `show` false they come back hidden (they were hidden when the app quit).
-pub fn restore(app: &AppHandle, title: impl Fn(&str) -> Option<String>, show: bool) {
-    for mut e in saved_list() {
+/// With `show` false they come back hidden (they were hidden when the app quit). If none of the
+/// saved tasks can be found, the file is more likely not the right one yet than every task
+/// deleted, so nothing is forgotten and this returns false to be tried again later.
+pub fn restore(app: &AppHandle, title: impl Fn(&str) -> Option<String>, show: bool) -> bool {
+    let saved = saved_list();
+    if !saved.is_empty() && !saved.iter().any(|e| title(&e.path).is_some() || e.stack.iter().any(|p| title(p).is_some())) {
+        return false;
+    }
+    for mut e in saved {
         e.stack.retain(|p| title(p).is_some());
         // The front note is gone but others were stacked behind it: the nearest comes forward.
         if title(&e.path).is_none() {
@@ -353,6 +372,7 @@ pub fn restore(app: &AppHandle, title: impl Fn(&str) -> Option<String>, show: bo
             None => forget(&e.path),
         }
     }
+    true
 }
 
 #[cfg(test)]

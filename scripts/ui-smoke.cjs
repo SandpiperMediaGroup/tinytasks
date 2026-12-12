@@ -97,6 +97,8 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
             return structuredClone(testState.update);
           }
           if (cmd === 'location') return { short: 'This computer', folder: '/tmp/tinytasks-test' };
+          if (cmd === 'archive_problem') return testState.archiveStuck || null;
+          if (cmd === 'set_aside_archive') { testState.archiveStuck = null; return 'The unfinished archive was set aside.'; }
           if (cmd === 'list_chats') return [...new Set([...testState.chats, ...tasks.map(t => t.chat)])];
           if (['rename_list', 'archive_list', 'delete_list'].includes(cmd)) {
             if (testState.failLists) throw new Error('File unavailable');
@@ -197,6 +199,15 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
       return;
     }
     await page.goto(url);
+    // An archive that couldn't finish shows above the list, which still shows, and can be set aside.
+    await page.waitForSelector('.task');
+    await page.evaluate(() => { testState.archiveStuck = 'An interrupted archive move needs attention.'; });
+    await page.locator('#archive-stuck .retry').evaluate(b => b.click());
+    await page.waitForSelector('#archive-stuck:not([hidden])');
+    assert.ok(await page.locator('.task').count() > 0);
+    await page.locator('#archive-stuck .set-aside').click();
+    await page.waitForSelector('#archive-stuck', { state: 'hidden' });
+    assert.ok(await page.evaluate(() => testState.calls.some(c => c.cmd === 'set_aside_archive')));
     const taskAction = async (app, task, action) => {
       await task.locator(':scope > .line').hover();
       await task.locator(':scope > .line .more').click();

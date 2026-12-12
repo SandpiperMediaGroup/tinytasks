@@ -51,7 +51,7 @@ pub fn run(background: bool) {
             crate::arrange::sticky_paths, crate::arrange::arrange_stickies, crate::arrange::set_stickies_visible, crate::arrange::stickies_hidden, crate::arrange::collapse_note,
             crate::stacks::stack_state, crate::stacks::drag_start, crate::stacks::drag_to, crate::stacks::drag_end, crate::stacks::drag_has_target, crate::stacks::stack_front, crate::stacks::unstack,
             crate::appicon::set_app_icon, crate::assistants::ai_access, crate::assistants::set_ai_access, crate::assistants::set_assistant,
-            open_welcome, close_welcome, quit_flushed
+            open_welcome, close_welcome, quit_flushed, archive_problem, set_aside_archive
         ])
         .setup(move |app| {
             launch::clear_quiet_request();
@@ -98,18 +98,16 @@ pub fn run(background: bool) {
                 if !start_hidden { show(app.handle()); }
                 if welcome { let _ = welcome_window(app.handle()); }
             }
-            // Bring back the sticky notes that were open when TinyTasks last quit.
-            let titles: std::collections::HashMap<String, String> = store::load()
-                .map(|l| l.tasks().map(|t| (t.id.to_string(), t.title.clone())).collect())
-                .unwrap_or_default();
-            stickies::restore(app.handle(), |id| titles.get(id).cloned(), !crate::startup::stickies_hidden());
+            // Bring back the sticky notes that were open when TinyTasks last quit. If the task
+            // file can't be read yet (a cloud drive still mounting), the watcher does it later.
+            let restored = restore_stickies(app.handle());
             // Never start with nothing to show and no tray icon to come back from: that looks like
             // TinyTasks didn't open. macOS always has the Dock.
             if !background && start_hidden && !cfg!(target_os = "macos")
                 && !tray_wanted() && !crate::arrange::any_visible(app.handle()) {
                 show(app.handle());
             }
-            watch(app.handle().clone(), identity_just_registered);
+            watch(app.handle().clone(), identity_just_registered, restored);
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -282,7 +280,15 @@ fn update_badge(app: &AppHandle, list: &store::List) {
 
 /// Background thread: polls the file's size and modified time (cheap, and works for synced
 /// and network drives where change notifications don't), and reacts when they move.
-fn watch(app: AppHandle, identity_just_registered: bool) {
+/// Reopens the sticky notes saved for the current task file. False when the file can't be read
+/// yet, so nothing was restored or forgotten and it's worth trying again.
+fn restore_stickies(app: &AppHandle) -> bool {
+    let Ok(list) = store::load() else { return false };
+    let titles: std::collections::HashMap<String, String> = list.tasks().map(|t| (t.id.to_string(), t.title.clone())).collect();
+    stickies::restore(app, |id| titles.get(id).cloned(), !crate::startup::stickies_hidden())
+}
+
+fn watch(app: AppHandle, identity_just_registered: bool, mut restored: bool) {
     std::thread::spawn(move || {
         if identity_just_registered {
             std::thread::sleep(Duration::from_secs(4)); // let Windows index the new shortcut
@@ -294,8 +300,8 @@ fn watch(app: AppHandle, identity_just_registered: bool) {
             if ticks % 7 == 0 {
                 launch::heartbeat(); // ~every 5s; lets agents know we're running
             }
-            let path = store::path();
-            let stamp = std::fs::metadata(&path).ok().map(|m| (m.modified().ok(), m.len()));
+            let path = store::path().ok();
+            let stamp = path.as_ref().and_then(|p| std::fs::metadata(p).ok()).map(|m| (m.modified().ok(), m.len()));
             let now = Some((path, stamp, store::today()));
             if now != last {
                 last = now;
@@ -304,6 +310,7 @@ fn watch(app: AppHandle, identity_just_registered: bool) {
                 if let Ok(list) = store::load() {
                     notify::new_tasks(&app, &unseen(&list));
                     update_badge(&app, &list);
+                    if !restored { restored = restore_stickies(&app); }
                 }
                 let _ = app.emit("tasks-changed", ());
             }
@@ -316,7 +323,8 @@ fn watch(app: AppHandle, identity_just_registered: bool) {
 /// `~/.tinytasks/notified`), so with a synced file each machine notifies once.
 fn unseen(list: &store::List) -> Vec<Task> {
     let state = store::data_dir().join("notified");
-    let file = store::path().to_string_lossy().into_owned();
+    let Ok(file) = store::path() else { return Vec::new() };
+    let file = file.to_string_lossy().into_owned();
     let key = |t: &Task| format!("{}:{}", t.id, t.created_at);
     let saved = std::fs::read_to_string(&state).unwrap_or_default();
     let mut lines = saved.lines();
@@ -348,13 +356,15 @@ fn reply(app: &AppHandle) -> Res<Vec<Task>> {
     Ok(store::for_ui(&list))
 }
 
+// Reads for the window are async commands, so they run off the main thread and a large file
+// never stalls the window while it's read.
 #[tauri::command]
-fn list() -> Res<Vec<Task>> {
+async fn list() -> Res<Vec<Task>> {
     Ok(store::for_ui(&store::load()?))
 }
 
 #[tauri::command]
-fn get_desk() -> Res<desk::Snapshot> {
+async fn get_desk() -> Res<desk::Snapshot> {
     desk::snapshot(&store::load()?)
 }
 
@@ -415,7 +425,7 @@ fn set_work_hours(app: AppHandle, start: String, end: String) -> Res<desk::Snaps
 
 /// A note remains readable after completion, including beyond the list's retention window.
 #[tauri::command]
-fn list_note(id: i64) -> Res<Vec<Task>> {
+async fn list_note(id: i64) -> Res<Vec<Task>> {
     Ok(store::load()?.note_tasks(id))
 }
 
@@ -520,15 +530,25 @@ fn rename_list(app: AppHandle, name: String, new_name: String) -> Res<Vec<Task>>
     reply(&app)
 }
 
+/// Changes that lose or move tasks, or answer an agent as the user, come only from the windows
+/// that show tasks: the main window and sticky notes. Settings, Basics and the first-start
+/// window never need them, so they can't make them.
+fn task_window(window: &tauri::WebviewWindow) -> Res<()> {
+    let l = window.label();
+    if l == "main" || l.starts_with("note-") { Ok(()) } else { Err("Only a task window can do this.".into()) }
+}
+
 #[tauri::command]
-fn archive_list(app: AppHandle, name: String) -> Res<String> {
+fn archive_list(app: AppHandle, window: tauri::WebviewWindow, name: String) -> Res<String> {
+    task_window(&window)?;
     let path = store::archive_chat(&name)?;
     reply(&app)?;
     Ok(path.to_string_lossy().into_owned())
 }
 
 #[tauri::command]
-fn delete_list(app: AppHandle, name: String) -> Res<Vec<Task>> {
+fn delete_list(app: AppHandle, window: tauri::WebviewWindow, name: String) -> Res<Vec<Task>> {
+    task_window(&window)?;
     store::delete_chat(&name)?;
     reply(&app)
 }
@@ -587,7 +607,8 @@ fn set_desk(app: AppHandle, id: i64, on: bool) -> Res<Vec<Task>> {
 }
 
 #[tauri::command]
-fn delete_task(app: AppHandle, id: i64) -> Res<Vec<Task>> {
+fn delete_task(app: AppHandle, window: tauri::WebviewWindow, id: i64) -> Res<Vec<Task>> {
+    task_window(&window)?;
     store::change(|l| Ok(l.delete(id)))?;
     // A stack lets a deleted task go; the nearest task behind comes forward if it was in front.
     crate::stacks::let_go(&app, &id.to_string());
@@ -651,8 +672,8 @@ struct Location {
 }
 
 #[tauri::command]
-fn location() -> Location {
-    let (file, chosen) = store::location();
+fn location() -> Res<Location> {
+    let (file, chosen) = store::location()?;
     let folder = file.parent().map(|p| p.to_path_buf()).unwrap_or_default();
     let short = if chosen {
         let names: Vec<String> = folder
@@ -665,17 +686,18 @@ fn location() -> Location {
     } else {
         "This computer".to_string()
     };
-    Location { folder: folder.display().to_string(), short }
+    Ok(Location { folder: folder.display().to_string(), short })
 }
 
 /// Asks for a folder and keeps the list there. `None` if the user cancelled.
 #[tauri::command]
-async fn pick_folder(app: AppHandle) -> Res<Option<String>> {
-    let start = store::path().parent().map(|p| p.to_path_buf()).unwrap_or_default();
+async fn pick_folder(app: AppHandle, window: tauri::WebviewWindow) -> Res<Option<String>> {
+    task_window(&window)?;
+    let start = store::path().ok().and_then(|p| p.parent().map(|p| p.to_path_buf())).unwrap_or_default();
     let picked = app.dialog().file().set_title("Where should TinyTasks keep your list?").set_directory(start.clone()).blocking_pick_folder();
     let Some(dir) = picked.and_then(|p| p.into_path().ok()) else { return Ok(None) };
     let msg = store::use_folder(&dir)?;
-    if store::path().parent() != Some(start.as_path()) {
+    if store::path()?.parent() != Some(start.as_path()) {
         // Task IDs belong to a file. Don't let a note accidentally edit the same ID in another list.
         for (label, window) in app.webview_windows() {
             if label.starts_with("note-") { let _ = window.close(); }
@@ -685,10 +707,24 @@ async fn pick_folder(app: AppHandle) -> Res<Option<String>> {
     Ok(Some(msg))
 }
 
+/// An archive that couldn't finish, if any: the window offers to try again or set it aside.
+#[tauri::command]
+fn archive_problem() -> Option<String> {
+    store::archive_problem()
+}
+
+#[tauri::command]
+fn set_aside_archive(app: AppHandle, window: tauri::WebviewWindow) -> Res<String> {
+    if window.label() != "main" { return Err("Only the main window can do this.".into()); }
+    let msg = store::set_aside_archive()?;
+    let _ = app.emit("tasks-changed", ());
+    Ok(msg)
+}
+
 /// Opens tasks.md in the user's markdown editor.
 #[tauri::command]
 fn open_file() -> Res<()> {
-    let p = store::path();
+    let p = store::path()?;
     if !p.exists() {
         return Err("There's no file yet. It's created with your first task.".into());
     }
@@ -760,15 +796,24 @@ fn close_note(app: AppHandle, window: tauri::WebviewWindow) -> Res<()> {
 #[tauri::command]
 fn get_empty_list_cleanup()->Res<serde_json::Value>{store::empty_list_cleanup()}
 #[tauri::command]
-fn archive_empty_lists(app:AppHandle)->Res<serde_json::Value>{let result=store::archive_empty_lists()?;reply(&app)?;Ok(result)}
+fn archive_empty_lists(app:AppHandle,window:tauri::WebviewWindow)->Res<serde_json::Value>{task_window(&window)?;let result=store::archive_empty_lists()?;reply(&app)?;Ok(result)}
 #[tauri::command]
-fn get_task_questions(store_uuid:Option<String>,task_refs:Vec<serde_json::Value>)->Res<serde_json::Value>{
+async fn get_task_questions(store_uuid:Option<String>,task_refs:Vec<serde_json::Value>)->Res<serde_json::Value>{
     let list=store::load()?;let state=crate::agent_state::load(&list)?;
     if let Some(id)=store_uuid {if state["store_uuid"]!=id{return Err(crate::agent_state::error("store_changed","Store changed"));}}
-    crate::questions::for_tasks(&list,&task_refs)
+    // Every task's questions from one read of the file, however many tasks there are.
+    let mut out=crate::questions::for_tasks(&list,&[])?;
+    let mut all=Vec::new();
+    for chunk in task_refs.chunks(200){
+        let r=crate::questions::for_tasks(&list,chunk)?;
+        all.extend(r["questions"].as_array().cloned().unwrap_or_default());
+    }
+    out["questions"]=serde_json::json!(all);
+    Ok(out)
 }
 #[tauri::command]
-fn submit_question_response(app:AppHandle,store_uuid:String,question_id:String,expected_revision_id:String,submission_id:String,outcome:String,answer:Option<serde_json::Value>)->Res<serde_json::Value>{
+fn submit_question_response(app:AppHandle,window:tauri::WebviewWindow,store_uuid:String,question_id:String,expected_revision_id:String,submission_id:String,outcome:String,answer:Option<serde_json::Value>)->Res<serde_json::Value>{
+    task_window(&window)?;
     let args=serde_json::json!({"store_uuid":store_uuid,"question_id":question_id,"expected_revision_id":expected_revision_id,"submission_id":submission_id,"outcome":outcome,"answer":answer});
     let response=store::change(|l|crate::questions::submit(l,&args))?;let _=app.emit("tasks-changed",());Ok(response)
 }
@@ -786,7 +831,7 @@ fn open_detail_link(url:String)->Res<()>{
 fn first_start() -> bool {
     let marker = store::data_dir().join("welcomed");
     if marker.exists() { return false; }
-    let (file, chosen) = store::location();
+    let Ok((file, chosen)) = store::location() else { return false };
     if chosen || file.exists() {
         let _ = std::fs::write(&marker, "");
         return false;

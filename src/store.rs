@@ -73,18 +73,33 @@ fn setting_file() -> PathBuf {
 }
 
 /// Where the list lives, and whether the user chose that folder (rather than the default).
-pub fn location() -> (PathBuf, bool) {
+/// Only a missing setting means the default list. A setting that can't be read, or is empty or
+/// not a full path, is an error: falling back to the default would quietly start a second list
+/// while the real one sits in the chosen folder.
+pub fn location() -> Result<(PathBuf, bool), String> {
     if let Ok(p) = std::env::var("TINYTASKS_FILE") {
-        return (PathBuf::from(p), false);
+        return Ok((PathBuf::from(p), false));
     }
-    match fs::read_to_string(setting_file()) {
-        Ok(s) if !s.trim().is_empty() => (PathBuf::from(s.trim()), true),
-        _ => (data_dir().join("tasks.md"), false),
+    location_from(&setting_file())
+}
+
+fn location_from(setting: &Path) -> Result<(PathBuf, bool), String> {
+    let broken = || format!(
+        "The setting for where your tasks are kept ({}) can't be read. Choose the folder again in TinyTasks.",
+        setting.display());
+    match fs::read_to_string(setting) {
+        Ok(s) => {
+            let p = PathBuf::from(s.trim());
+            if s.trim().is_empty() || !p.is_absolute() { return Err(broken()); }
+            Ok((p, true))
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok((data_dir().join("tasks.md"), false)),
+        Err(_) => Err(broken()),
     }
 }
 
-pub fn path() -> PathBuf {
-    location().0
+pub fn path() -> Result<PathBuf, String> {
+    Ok(location()?.0)
 }
 
 fn same_file(a: &Path, b: &Path) -> bool {
@@ -101,8 +116,10 @@ fn open_count_in(text: &str) -> usize {
 /// Returns a sentence saying which happened.
 pub fn use_folder(dir: &Path) -> Result<String, String> {
     let _lock = lock()?;
-    recover_archive(&data_dir().join("archive-pending.json"))?;
-    let (old, chosen) = location();
+    // A stuck archive move keeps its own record (with full paths), so it doesn't stop moving
+    // the list: the move can still be finished or set aside afterwards.
+    let _ = recover_archive(&data_dir().join("archive-pending.json"));
+    let (old, chosen) = location()?;
     use_folder_in(&old, chosen, dir, &setting_file())
 }
 
@@ -115,7 +132,7 @@ fn use_folder_in(old: &Path, chosen: bool, dir: &Path, setting: &Path) -> Result
     // The current list, or why it can't be read. An unreadable list is never taken for an empty
     // one: that would start a separate list and leave the real one behind without saying so.
     let current = read_list(old, chosen);
-    let msg = if parse(&existing).tasks().next().is_some() {
+    let msg = if has_list(&existing) {
         let theirs = open_count_in(&existing);
         let mut m = format!("Using the list already in that folder ({theirs} open).");
         match &current {
@@ -142,6 +159,9 @@ fn use_folder_in(old: &Path, chosen: bool, dir: &Path, setting: &Path) -> Result
                  named tasks.md in that folder and choose it again."
             )),
         };
+        // A file holding only the header (or nothing) is empty. Anything else here has no list
+        // structure (has_list said so), so it is kept above the moved list.
+        let existing = if existing.trim() == HEADER.trim() { String::new() } else { existing };
         let mut text = match (existing.trim().is_empty(), current.trim().is_empty()) {
             (true, _) => current,
             (false, true) => existing,
@@ -159,6 +179,17 @@ fn use_folder_in(old: &Path, chosen: bool, dir: &Path, setting: &Path) -> Result
     };
     save_setting(setting, &new)?;
     Ok(msg)
+}
+
+/// Whether a task file is a list already in use, even one with no tasks right now: it has
+/// tasks, named lists, agent metadata (store identity, questions, request receipts) or the
+/// last-id mark. Such a file is used as it is, never joined to another one.
+fn has_list(text: &str) -> bool {
+    let list = parse(text);
+    list.tasks().next().is_some()
+        || !list.chats().iter().all(|c| c.is_empty())
+        || text.contains("<!-- tinytasks-agent-state ")
+        || text.contains(ID_MARK)
 }
 
 /// Where the list is, written whole in one step so an interrupted write can't leave it cut off.
@@ -182,15 +213,29 @@ fn read_list(p: &Path, chosen: bool) -> Result<String, String> {
     read(p)
 }
 
-/// The list as it is now (no lock: writes replace the file in one step).
+/// The list as it is now (no lock: writes replace the file in one step). A stuck archive move
+/// doesn't stop reading: the active file is always whole (each write replaces it in one step).
 pub fn load() -> Result<List, String> {
     let journal = data_dir().join("archive-pending.json");
     if journal.exists() {
         let _lock = lock()?;
-        recover_archive(&journal)?;
+        let _ = recover_archive(&journal);
     }
-    let (p, chosen) = location();
-    Ok(parse(&read_list(&p, chosen)?))
+    let (p, chosen) = location()?;
+    Ok(parse_cached(&read_list(&p, chosen)?))
+}
+
+/// The last file read and parsed for the window. A refresh asks for the tasks, lists, desk and
+/// questions separately; while the file's text is the same, it's parsed once, not each time.
+static PARSED: std::sync::Mutex<Option<List>> = std::sync::Mutex::new(None);
+
+fn parse_cached(text: &str) -> List {
+    if let Ok(c) = PARSED.lock() {
+        if let Some(list) = c.as_ref().filter(|l| l.original == text) { return list.clone(); }
+    }
+    let list = parse(text);
+    if let Ok(mut c) = PARSED.lock() { *c = Some(list.clone()); }
+    list
 }
 
 /// Read, change and write back the list, holding the lock so two writers can't interleave.
@@ -198,7 +243,7 @@ pub fn load() -> Result<List, String> {
 pub fn change<R>(f: impl FnOnce(&mut List) -> Result<R, String>) -> Result<R, String> {
     let _lock = lock()?;
     recover_archive(&data_dir().join("archive-pending.json"))?;
-    let (p, chosen) = location();
+    let (p, chosen) = location()?;
     let text = read_list(&p, chosen)?;
     let mut list = parse(&text);
     let r = f(&mut list)?;
@@ -375,7 +420,7 @@ fn rename_chat_text(text: &str, name: &str, new_name: &str) -> Result<String, St
 pub fn rename_chat(name: &str, new_name: &str) -> Result<(), String> {
     let _lock = lock()?;
     recover_archive(&data_dir().join("archive-pending.json"))?;
-    let (p, chosen) = location();
+    let (p, chosen) = location()?;
     let text = read_list(&p, chosen)?;
     write(&p, &rename_chat_text(&text, name, new_name.trim())?)
 }
@@ -383,9 +428,34 @@ pub fn rename_chat(name: &str, new_name: &str) -> Result<(), String> {
 pub fn delete_chat(name: &str) -> Result<(), String> {
     let _lock = lock()?;
     recover_archive(&data_dir().join("archive-pending.json"))?;
-    let (p, chosen) = location();
+    let (p, chosen) = location()?;
     let text = read_list(&p, chosen)?;
-    write(&p, &reconcile_removed(&keep_id_mark_text(&text, split_chat(&text, name)?.0))?)
+    let after = reconcile_removed(&keep_id_mark_text(&text, split_chat(&text, name)?.0))?;
+    write(&p, &forget_removed(&text, &after)?)
+}
+
+/// After cutting tasks out of the file (deleting a list), drops what the agent metadata still
+/// says about them, changing only the metadata line.
+fn forget_removed(before: &str, after: &str) -> Result<String, String> {
+    let kept: std::collections::HashSet<String> = parse(after).tasks().filter_map(|t| t.uid.clone()).collect();
+    let gone: Vec<String> = parse(before).tasks().filter_map(|t| t.uid.clone()).filter(|u| !kept.contains(u)).collect();
+    let list = parse(after);
+    let Ok(mut state) = crate::agent_state::load(&list) else { return Ok(after.into()) };
+    if !crate::agent_state::forget_tasks(&mut state, &gone) { return Ok(after.into()); }
+    let mut list = list;
+    crate::agent_state::save(&mut list, &state)?;
+    let Some(meta) = list.agent_metadata()?.map(String::from) else { return Ok(after.into()) };
+    Ok(with_metadata_line(after, &meta))
+}
+
+fn with_metadata_line(text: &str, meta: &str) -> String {
+    let mut out = String::new();
+    for line in text.split_inclusive('\n') {
+        if line.starts_with("<!-- tinytasks-agent-state ") {
+            out.push_str(&format!("<!-- tinytasks-agent-state {meta} -->{}", if line.ends_with("\r\n") { "\r\n" } else { "\n" }));
+        } else { out.push_str(line); }
+    }
+    out
 }
 
 #[derive(Deserialize, Serialize)]
@@ -414,6 +484,46 @@ fn recover_archive(journal: &Path) -> Result<(), String> {
     fs::remove_file(journal).map_err(|e| write_error(e, journal))
 }
 
+/// An archive move that couldn't finish, if there is one: what stopped it.
+pub fn archive_problem() -> Option<String> {
+    let journal = data_dir().join("archive-pending.json");
+    if !journal.exists() { return None; }
+    let _lock = lock().ok()?;
+    recover_archive(&journal).err()
+}
+
+/// Sets aside an archive move that can't finish, so TinyTasks can change the list again.
+/// Nothing is lost: if archive.md never got the list, tasks.md gets it back (when tasks.md was
+/// already cut and hasn't changed since); the record of the move is kept beside it as
+/// `archive-pending-<time>.json`, with both files' text from before and after.
+pub fn set_aside_archive() -> Result<String, String> {
+    let _lock = lock()?;
+    set_aside_archive_at(&data_dir().join("archive-pending.json"))
+}
+
+fn set_aside_archive_at(journal: &Path) -> Result<String, String> {
+    if !journal.exists() { return Ok("There's no unfinished archive.".into()); }
+    if recover_archive(journal).is_ok() { return Ok("The archive finished.".into()); }
+    let kept = journal.with_file_name(format!("archive-pending-{}.json", chrono::Local::now().format("%Y%m%d-%H%M%S")));
+    let raw = read(journal)?;
+    let msg = match serde_json::from_str::<ArchiveMove>(&raw) {
+        Ok(m) => {
+            let active = read(&m.active)?;
+            let archived = read(&m.archive)?;
+            if archived == m.archive_before && active == m.active_after {
+                // tasks.md lost the list but archive.md never got it: put it back.
+                write(&m.active, &m.active_before)?;
+                "The list wasn't archived, so it's back in your tasks.".to_string()
+            } else {
+                format!("The unfinished archive was set aside. Its copy of your tasks is in {}.", kept.display())
+            }
+        }
+        Err(_) => format!("The unfinished archive was set aside. Its record is in {}.", kept.display()),
+    };
+    fs::rename(journal, &kept).map_err(|e| write_error(e, journal))?;
+    Ok(msg)
+}
+
 fn archive_chat_files(active: &Path, archive: &Path, journal: &Path, text: &str, name: &str) -> Result<(), String> {
     let (active_after, removed) = split_chat(text, name)?;
     let active_after = reconcile_removed(&keep_id_mark_text(text, active_after))?;
@@ -434,7 +544,7 @@ pub fn archive_chat(name: &str) -> Result<PathBuf, String> {
     let _lock = lock()?;
     let journal = data_dir().join("archive-pending.json");
     recover_archive(&journal)?;
-    let (p, chosen) = location();
+    let (p, chosen) = location()?;
     let text = read_list(&p, chosen)?;
     let p = if p.is_absolute() { p } else { std::env::current_dir().map_err(|e| e.to_string())?.join(p) };
     let archive = p.with_file_name("archive.md");
@@ -542,17 +652,20 @@ fn keep_id_mark_text(before: &str, after: String) -> String {
     if found { out } else { line + &after }
 }
 
+#[derive(Clone)]
 pub struct List {
     blocks: Vec<Block>,
     crlf: bool,
     pub original: String,
 }
 
+#[derive(Clone)]
 enum Block {
     Text(String),
     Task(Entry),
 }
 
+#[derive(Clone)]
 struct Entry {
     task: Task,
     /// Attributes and #tags TinyTasks doesn't use, kept in the order they were written.
@@ -1244,7 +1357,21 @@ impl List {
         Ok(())
     }
 
-    pub fn update(&mut self, id: i64, c: Changes) -> bool {
+    /// Changes a task. A subtask always lives in its parent's list, so moving one to another
+    /// list moves its whole family (the same as the window does), whoever asks.
+    pub fn update(&mut self, id: i64, mut c: Changes) -> bool {
+        if let Some(chat) = c.chat {
+            if let Some(parent) = self.get(id).and_then(|t| t.parent_id).filter(|p| self.get(*p).is_some()) {
+                if self.get(parent).is_some_and(|p| p.chat != one_line(chat)) {
+                    self.apply_update(parent, Changes { chat: Some(chat), ..Default::default() });
+                }
+                c.chat = None;
+            }
+        }
+        self.apply_update(id, c)
+    }
+
+    fn apply_update(&mut self, id: i64, c: Changes) -> bool {
         let Some(pos) = self.position(id) else { return false };
         let Block::Task(e) = &mut self.blocks[pos] else { return false };
         e.raw = None;
@@ -1283,7 +1410,7 @@ impl List {
         if let Some(chat) = c.chat {
             let children = self.children(id);
             for child in children {
-                self.update(child.id, Changes { chat: Some(chat), ..Default::default() });
+                self.apply_update(child.id, Changes { chat: Some(chat), ..Default::default() });
             }
         }
         true
@@ -1310,6 +1437,7 @@ impl List {
 
     pub fn delete(&mut self, id: i64) -> bool {
         let Some(pos) = self.position(id) else { return false };
+        let uids: Vec<String> = self.note_tasks(id).into_iter().filter_map(|t| t.uid).collect();
         let top = self.max_id();
         self.blocks.remove(pos);
         self.blocks.retain(|b| !matches!(b, Block::Task(e) if e.task.parent_id == Some(id)));
@@ -1319,7 +1447,15 @@ impl List {
         }
         self.tidy();
         self.keep_id_mark(top);
+        self.forget_agent_records(&uids);
         true
+    }
+
+    /// Deleted tasks leave nothing they said in the agent metadata (see `agent_state::forget_tasks`).
+    fn forget_agent_records(&mut self, uids: &[String]) {
+        if uids.is_empty() { return; }
+        let Ok(mut state) = crate::agent_state::load(self) else { return };
+        if crate::agent_state::forget_tasks(&mut state, uids) { let _ = crate::agent_state::save(self, &state); }
     }
 
     /// Exactly these tasks on the desk; everything else off it.
@@ -1866,6 +2002,79 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
+    fn a_broken_location_setting_is_an_error_not_the_default_list() {
+        let dir = archive_test_folder();
+        let setting = dir.join("file");
+        assert_eq!(location_from(&setting).unwrap().1, false); // no setting yet: the default list
+        fs::write(&setting, "").unwrap();
+        assert!(location_from(&setting).is_err());
+        fs::write(&setting, "relative/tasks.md").unwrap();
+        assert!(location_from(&setting).is_err());
+        let list = dir.join("tasks.md");
+        fs::write(&setting, list.to_string_lossy().as_bytes()).unwrap();
+        assert_eq!(location_from(&setting).unwrap(), (list, true));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn an_empty_list_in_use_is_switched_to_not_joined() {
+        let dir = archive_test_folder();
+        let (from, to) = (dir.join("from"), dir.join("to"));
+        fs::create_dir(&from).unwrap();
+        fs::create_dir(&to).unwrap();
+        let setting = dir.join("file");
+        let old = from.join("tasks.md");
+        let meta = |u: &str| format!("<!-- tinytasks-agent-state {{\"schema_version\":1,\"store_uuid\":\"{u}\",\"task_sources\":{{}},\"request_ledger\":[]}} -->\n");
+        fs::write(&old, format!("{}- [ ] Mine @id(1)\n", meta("11111111-1111-4111-8111-111111111111"))).unwrap();
+        let theirs = format!("{}## Work\n\n## Home\n", meta("22222222-2222-4222-8222-222222222222"));
+        fs::write(to.join("tasks.md"), &theirs).unwrap();
+        let msg = use_folder_in(&old, true, &to, &setting).unwrap();
+        assert!(msg.starts_with("Using the list already in that folder"), "{msg}");
+        assert_eq!(read(&to.join("tasks.md")).unwrap(), theirs);
+        // A file with only the header counts as empty: the list moves in without a second header.
+        fs::write(to.join("tasks.md"), format!("{HEADER}\n")).unwrap();
+        fs::write(&setting, "").unwrap();
+        use_folder_in(&old, true, &to, &setting).unwrap();
+        let moved = read(&to.join("tasks.md")).unwrap();
+        assert!(moved.matches("<!-- TinyTasks:").count() <= 1, "{moved}");
+        assert!(moved.contains("Mine"));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_stuck_archive_can_be_set_aside_without_losing_tasks() {
+        let dir = archive_test_folder();
+        let (active, archive, journal) = (dir.join("tasks.md"), dir.join("archive.md"), dir.join("archive-pending.json"));
+        let before = "## Ship\n- [ ] Important @id(1)\n";
+        let after = "<!-- tinytasks-last-id 1 -->\n";
+        // tasks.md was cut, archive.md never got the list, and then archive.md changed by hand.
+        fs::write(&active, after).unwrap();
+        fs::write(&archive, "edited elsewhere\n").unwrap();
+        let pending = ArchiveMove { active: active.clone(), archive: archive.clone(), active_before: before.into(), active_after: after.into(), archive_before: "".into(), archive_after: before.into() };
+        fs::write(&journal, serde_json::to_string(&pending).unwrap()).unwrap();
+        assert!(recover_archive(&journal).is_err());
+        let msg = set_aside_archive_at(&journal).unwrap();
+        assert!(msg.contains("set aside"), "{msg}");
+        assert!(!journal.exists());
+        let kept: Vec<_> = fs::read_dir(&dir).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().starts_with("archive-pending-")).collect();
+        assert_eq!(kept.len(), 1);
+        assert!(read(&kept[0].path()).unwrap().contains("Important"));
+        // Once nothing is stuck, there's nothing to set aside.
+        assert_eq!(set_aside_archive_at(&journal).unwrap(), "There's no unfinished archive.");
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn moving_a_subtask_moves_its_family() {
+        let mut list = parse("## Engineering\n- [ ] Parent @id(1)\n- [ ] Child @id(2) @parent(1)\n\n## Marketing\n- [ ] Other @id(3)\n");
+        assert!(list.update(2, Changes { chat: Some("Marketing"), ..Default::default() }));
+        let list = parse(&list.render());
+        assert_eq!(list.get(1).unwrap().chat, "Marketing");
+        assert_eq!(list.get(2).unwrap().chat, "Marketing");
+        assert_eq!(list.get(2).unwrap().parent_id, Some(1));
+    }
+
+    #[test]
     fn unwritable_archive_retains_the_journal_until_the_move_can_finish() {
         use std::os::unix::fs::PermissionsExt;
         let dir = archive_test_folder();
@@ -1911,12 +2120,12 @@ fn empty_names(text:&str)->Result<Vec<String>,String>{
     Ok(list_inventory(&parse(text)).iter().filter(|v|v["open_count"]==0&&v["name"]!="").filter_map(|v|v["name"].as_str().map(String::from)).collect())
 }
 pub fn empty_list_cleanup()->Result<serde_json::Value,String>{
-    let (p,chosen)=location();let names=empty_names(&read_list(&p,chosen)?)?;
+    let (p,chosen)=location()?;let names=empty_names(&read_list(&p,chosen)?)?;
     Ok(serde_json::json!({"eligible_names":names,"eligible_count":names.len()}))
 }
 pub fn archive_empty_lists()->Result<serde_json::Value,String>{
     let _lock=lock()?;let journal=data_dir().join("archive-pending.json");recover_archive(&journal)?;
-    let (p,chosen)=location();let text=read_list(&p,chosen)?;
+    let (p,chosen)=location()?;let text=read_list(&p,chosen)?;
     let p=if p.is_absolute(){p}else{std::env::current_dir().map_err(|e|e.to_string())?.join(p)};
     let archive=p.with_file_name("archive.md");
     let names=archive_empty_list_files(&p,&archive,&journal,&text)?;

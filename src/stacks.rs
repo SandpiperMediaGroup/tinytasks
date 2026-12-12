@@ -95,7 +95,9 @@ pub fn merged(target_front: &str, target_behind: &[String], top: &str, top_behin
     behind.push(target_front.to_string());
     behind.extend(top_behind.iter().cloned());
     behind.retain(|p| p != top);
-    behind.dedup();
+    // A note can only be in a stack once, wherever the copies were.
+    let mut seen = std::collections::HashSet::new();
+    behind.retain(|p| seen.insert(p.clone()));
     (top.to_string(), behind)
 }
 
@@ -125,12 +127,15 @@ pub fn stack_front(window: WebviewWindow, path: String) -> Res<()> {
 }
 
 /// Takes a note (in front or behind) out of the stack as its own sticky note: at a screen point
-/// (logical pixels) when one is given, otherwise beside the stack.
+/// (logical pixels) when one is given, otherwise beside the stack. Async, because it makes a
+/// window: a synchronous command runs on the main thread, where making a webview can deadlock on
+/// Windows.
 #[tauri::command]
-pub fn unstack(app: AppHandle, window: WebviewWindow, path: String, title: String, x: Option<f64>, y: Option<f64>) -> Res<()> {
+pub async fn unstack(app: AppHandle, window: WebviewWindow, path: String, title: String, x: Option<f64>, y: Option<f64>) -> Res<()> {
     sticky(&window)?;
     let Some(mut front) = path_of(&window) else { return Ok(()) };
     let mut behind = stickies::behind(window.label());
+    let before = (front.clone(), behind.clone());
     if front == path {
         // The front note leaves: the nearest note behind comes forward.
         let Some(next) = behind.pop() else { return Ok(()) };
@@ -146,7 +151,13 @@ pub fn unstack(app: AppHandle, window: WebviewWindow, path: String, title: Strin
         (Some(x), Some(y)) => Place::At((x * scale).round() as i32, (y * scale).round() as i32),
         _ => Place::Beside(window.clone()),
     };
-    stickies::open(&app, &path, &title, place)
+    // If its own window can't be made, the note goes back into the stack rather than vanish.
+    let opened = stickies::open(&app, &path, &title, place);
+    if opened.is_err() {
+        stickies::set_stack(&window, &before.0, before.1);
+        let _ = app.emit("stack-changed", window.label());
+    }
+    opened
 }
 
 /// A task in a stack was deleted: the stack lets it go (the nearest note comes forward if

@@ -99,6 +99,9 @@ function installMock() {
     // The corner: back to the default size.
     await note.locator('#size-reset').dblclick();
     assert.deepEqual(await note.evaluate(() => testState.calls.filter(c => c.cmd === 'collapse_note').pop().a), { collapsed: false, height: 220, min: 140, width: 220 });
+    // On Windows the app passes on a double-click on the corner's resize border.
+    await note.evaluate(() => { testState.calls.length = 0; testState.fire('size-reset', 'note-1'); testState.fire('size-reset', 'note-2'); });
+    assert.deepEqual(await note.evaluate(() => testState.calls.filter(c => c.cmd === 'collapse_note').map(c => c.a)), [{ collapsed: false, height: 220, min: 140, width: 220 }], 'only the double-clicked note resets');
 
     // A press on the strip starts the app's own drag (so a drop can stack).
     await note.locator('#note-handle').click({ position: { x: 150, y: 10 } });
@@ -164,11 +167,14 @@ function installMock() {
     assert.ok(grow && grow.height > 220 && grow.collapsed === false, `"+N more" grows the window: ${JSON.stringify(grow)}`);
     // A bigger window shows everything; a smaller one folds again.
     await busy.setViewportSize({ width: 220, height: grow.height });
-    await busy.waitForFunction(() => !document.querySelector('#sticky-more'));
+    await busy.waitForFunction(() => document.querySelector('#sticky-more')?.textContent === 'Show less');
     assert.equal(await busy.locator('.note-root .subtask.folded').count(), 0);
     assert.equal(await busy.locator('.note-root > .details .detail-links').first().isVisible(), true, 'links show when there is room');
+    // Grown: "Show less" takes it back to the default size.
+    await busy.locator('#sticky-more').click();
+    assert.deepEqual(await busy.evaluate(() => testState.calls.filter(c => c.cmd === 'collapse_note').pop().a), { collapsed: false, height: 220, min: 140, width: 220 }, 'Show less goes back to the default size');
     await busy.setViewportSize({ width: 220, height: 220 });
-    await busy.waitForSelector('#sticky-more');
+    await busy.waitForFunction(() => /more$/.test(document.querySelector('#sticky-more')?.textContent || ''));
 
     // ---- a stack ----
     const stack = await context.newPage();
@@ -177,6 +183,8 @@ function installMock() {
     await stack.goto(`${url}?task=1&stacked=1`);
     await stack.locator('.stack-tab').nth(1).waitFor();
     assert.deepEqual(await stack.locator('.stack-tab').allTextContents(), ['Write the email', 'Book the room'], 'every title shows, furthest first');
+    assert.ok(await stack.locator('#handle-title').isVisible(), 'the front task shows its title in its strip');
+    assert.notEqual((await stack.locator('#handle-title').textContent()).trim(), '', 'the front strip has a title');
     assert.deepEqual(await stack.evaluate(() => testState.calls.filter(c => c.cmd === 'collapse_note').pop().a), { collapsed: false, height: 360, min: 200 }, 'a restored stack keeps its size, with a taller minimum');
     const [tab, strip] = [await stack.locator('.stack-tab').last().boundingBox(), await stack.locator('#note-handle').boundingBox()];
     assert.ok(tab.y + tab.height <= strip.y + 9, 'strips sit above the front note');

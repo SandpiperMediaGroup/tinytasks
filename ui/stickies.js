@@ -99,10 +99,9 @@ if (noteId != null) {
   };
   // Double-click the bottom-right corner: back to the default size.
   $("size-reset").hidden = false;
-  $("size-reset").addEventListener("dblclick", () => {
-    const extra = stickyStack.length * STICKY.TAB;
-    invoke("collapse_note", { collapsed: false, height: STICKY.HEIGHT + extra, min: STICKY.MIN + extra, width: STICKY.WIDTH }).catch(() => {});
-  });
+  $("size-reset").addEventListener("dblclick", resetStickySize);
+  // On Windows the corner you grab is outside the page, so the app passes its double-click on.
+  listen("size-reset", e => { if (e.payload === myLabel) resetStickySize(); });
   addEventListener("resize", () => fitSticky());
   // app.js may have drawn the task before this file loaded.
   queueMicrotask(() => fitSticky());
@@ -186,12 +185,22 @@ function fitSticky() {
   if (bottom() > limit()) body.classList.add("fold-details");
   const text = root.querySelector(":scope > .details .body:not(.placeholder)");
   const folded = body.classList.contains("fold-links") || (!!text && text.scrollHeight > text.clientHeight + 1);
-  if (bottom() <= limit() && !folded) return;
+  const list = root.querySelector(":scope > .details .subtask-list");
+  const place = el => { if (list && subs.length) list.after(el); else root.querySelector(":scope > .details .details-pad")?.append(el); };
+  if (bottom() <= limit() && !folded) {
+    // Grown by "+N more": "Show less" takes it back to the default size.
+    if (stickyGrown && innerHeight > STICKY.HEIGHT + stickyStack.length * STICKY.TAB + 4) {
+      const less = Object.assign(document.createElement("button"), { id: "sticky-more", type: "button", textContent: "Show less" });
+      less.title = "Back to the default size";
+      less.onclick = e => { e.stopPropagation(); resetStickySize(); };
+      place(less);
+    }
+    return;
+  }
   const more = Object.assign(document.createElement("button"), { id: "sticky-more", type: "button", textContent: "More" });
   more.title = "Make the sticky note big enough to show everything";
   more.onclick = e => { e.stopPropagation(); growSticky(); };
-  const list = root.querySelector(":scope > .details .subtask-list");
-  if (list && subs.length) list.after(more); else root.querySelector(":scope > .details .details-pad")?.append(more);
+  place(more);
   let hidden = 0;
   for (const s of subs.slice().reverse()) {
     if (bottom() <= limit()) break;
@@ -201,8 +210,18 @@ function fitSticky() {
   }
 }
 
+/** Back to the default sticky note size (double-click the corner, or "Show less"). */
+function resetStickySize() {
+  stickyGrown = false;
+  if (document.body.classList.contains("collapsed")) return;
+  const extra = stickyStack.length * STICKY.TAB;
+  invoke("collapse_note", { collapsed: false, height: STICKY.HEIGHT + extra, min: STICKY.MIN + extra, width: STICKY.WIDTH }).catch(() => {});
+}
+
 /** Grows the window until the whole task shows (up to most of the screen). */
+let stickyGrown = false;
 function growSticky() {
+  stickyGrown = true;
   const body = document.body, root = document.querySelector(".note-root");
   if (!root) return;
   body.classList.remove("fold-links", "fold-details");

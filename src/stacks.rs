@@ -149,7 +149,8 @@ pub async fn unstack(app: AppHandle, window: WebviewWindow, path: String, title:
     let scale = window.scale_factor().unwrap_or(1.0);
     let place = match (x, y) {
         (Some(x), Some(y)) => Place::At((x * scale).round() as i32, (y * scale).round() as i32),
-        _ => Place::Beside(window.clone()),
+        // Not Beside: that opens it as a new note, with its title cleared for typing.
+        _ => Place::Next(window.clone()),
     };
     // If its own window can't be made, the note goes back into the stack rather than vanish.
     let opened = stickies::open(&app, &path, &title, place);

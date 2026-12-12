@@ -292,6 +292,25 @@ function installMock() {
     await colored.locator('#sticky-menu .swatch[data-color=""]').click();
     await colored.waitForFunction(() => !document.body.dataset.color && !!document.body.dataset.tint);
     await colored.close();
+    // In a stack each task keeps its own color, and the tint or color reaches the strip and buttons too.
+    const multi = await context.newPage();
+    multi.on('pageerror', e => errors.push(e.message));
+    await multi.setViewportSize({ width: 220, height: 300 });
+    await multi.goto(`${url}?task=1&stacked`);
+    await multi.waitForFunction(() => document.querySelectorAll('.stack-tab').length === 2);
+    await multi.evaluate(async () => { testState.tasks.find(t => t.id === 3).color = 'purple'; await renderStack(); });
+    const look = await multi.evaluate(() => {
+      const bg = el => getComputedStyle(el).backgroundColor;
+      const probe = v => { const d = document.createElement('div'); d.style.background = v; document.body.append(d); const c = bg(d); d.remove(); return c; };
+      const tabs = [...document.querySelectorAll('.stack-tab')];
+      return { tabs: tabs.map(bg), body: bg(document.body), hover: getComputedStyle(document.body).getPropertyValue('--bg-hover'), noteBg: probe('var(--note-bg)'), theme: probe('var(--theme-note-bg)') };
+    });
+    assert.notEqual(look.tabs[0], look.tabs[1], 'two tasks, two colors in one stack');
+    assert.equal(look.noteBg, look.body, "the front note's strip and buttons use its list tint");
+    assert.notEqual(look.noteBg, look.theme);
+    await multi.screenshot({ path: path.join(__dirname, '..', 'artifacts', 'sticky-colors', '04-multicolor-stack.png') });
+    await multi.close();
+
     // The task menu stays short: colors are only on the sticky note.
     const mainColors = await context.newPage();
     await mainColors.goto(url);

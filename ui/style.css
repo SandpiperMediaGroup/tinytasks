@@ -571,16 +571,16 @@ body.sticky-note { background: var(--note-surface); }
 /* Stacks: the tasks behind the front one, as title strips above it. A thin edge along the top
    of each strip tells the levels apart; each runs a little under the one in front of it. */
 #stack-tabs:not([hidden]) { flex: none; display: flex; flex-direction: column; }
-.stack-tab { all: unset; box-sizing: border-box; height: 38px; margin-bottom: -8px; padding: 0 10px 8px; font-size: 13px; font-weight: 600; line-height: 30px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: default; background: color-mix(in srgb, var(--ink) 7%, var(--note-bg)); border-top: 1px solid color-mix(in srgb, var(--ink) 22%, transparent); box-shadow: 0 -1px 2px rgba(60, 45, 10, .12); position: relative; }
-.stack-tab:nth-child(even) { background: color-mix(in srgb, var(--ink) 4%, var(--note-bg)); }
+.stack-tab { all: unset; box-sizing: border-box; height: 38px; margin-bottom: -8px; padding: 0 10px 8px; font-size: 13px; font-weight: 600; line-height: 30px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: default; background: color-mix(in srgb, var(--ink) 7%, var(--tab-bg, var(--note-bg))); border-top: 1px solid color-mix(in srgb, var(--ink) 22%, transparent); box-shadow: 0 -1px 2px rgba(60, 45, 10, .12); position: relative; }
+.stack-tab:nth-child(even) { background: color-mix(in srgb, var(--ink) 4%, var(--tab-bg, var(--note-bg))); }
 .stack-tab:first-child { border-top: 0; }
-.stack-tab:hover { background: color-mix(in srgb, var(--accent) 22%, var(--note-bg)); }
+.stack-tab:hover { background: color-mix(in srgb, var(--accent) 22%, var(--tab-bg, var(--note-bg))); }
 .sticky-note #note-handle { box-shadow: 0 -1px 2px rgba(60, 45, 10, .12); }
 #stack-menu { z-index: 1001; }
 body.stacked #note-handle { z-index: 100; background: linear-gradient(var(--note-strip), var(--note-strip)), var(--note-bg); }
 #stack-tabs:not([hidden]) ~ #note-handle { border-top: 1px solid color-mix(in srgb, var(--ink) 22%, transparent); }
 /* Resting on a title for a second fades in that task over the front one. */
-#stack-preview:not([hidden]) { position: fixed; left: 0; right: 0; bottom: 0; top: calc(var(--stack-h, 0px) + 24px); z-index: 50; background: var(--note-bg); padding: 10px 16px 16px; overflow: hidden; pointer-events: none; opacity: 0; transition: opacity .18s ease-out; }
+#stack-preview:not([hidden]) { position: fixed; left: 0; right: 0; bottom: 0; top: calc(var(--stack-h, 0px) + 24px); z-index: 50; background: var(--tab-bg, var(--note-bg)); padding: 10px 16px 16px; overflow: hidden; pointer-events: none; opacity: 0; transition: opacity .18s ease-out; }
 #stack-preview.show { opacity: 1; }
 #stack-preview h2 { margin: 0 0 10px; font-size: 18px; font-weight: 600; }
 #stack-preview .preview-body { font-size: 14px; line-height: 1.45; color: var(--ink); }
@@ -1058,14 +1058,16 @@ body.stacked #note-handle { display: flex; align-items: center; }
 /* The task's progress already shows in the strip's check. */
 .sticky-note .subtask-count { display: none; }
 .sticky-note.collapsed #sticky-chips { display: none; }
-/* Each list gets a tint mixed into the theme's sticky color; tasks without a list keep it as is. */
-body.sticky-note[data-tint] { --tint-mix: 48%; --bg: var(--tint-bg); background: var(--tint-bg); }
-html[data-scheme="dark"] body.sticky-note[data-tint] { --tint-mix: 82%; }
-body.sticky-note[data-tint="1"] { --tint-bg: color-mix(in srgb, var(--note-bg) var(--tint-mix), #ffc2cc); }
-body.sticky-note[data-tint="2"] { --tint-bg: color-mix(in srgb, var(--note-bg) var(--tint-mix), #b5d8fb); }
-body.sticky-note[data-tint="3"] { --tint-bg: color-mix(in srgb, var(--note-bg) var(--tint-mix), #c4ebaa); }
-body.sticky-note[data-tint="4"] { --tint-bg: color-mix(in srgb, var(--note-bg) var(--tint-mix), #d8c8fb); }
-body.sticky-note[data-tint="5"] { --tint-bg: color-mix(in srgb, var(--note-bg) var(--tint-mix), #ffcfa6); }
+/* Each list gets a tint mixed into the theme's sticky color; tasks without a list keep it as is. Like a
+   picked color, it replaces the sticky color everywhere on the note: strip, buttons and hovers. */
+:root { --tint-mix: 48%; --tint-1: #ffc2cc; --tint-2: #b5d8fb; --tint-3: #c4ebaa; --tint-4: #d8c8fb; --tint-5: #ffcfa6; }
+html[data-scheme="dark"] { --tint-mix: 82%; }
+body.sticky-note[data-tint] { --note-bg: var(--tint-bg); --note-surface: var(--tint-bg); --note-hover: color-mix(in srgb, var(--ink) 6%, var(--tint-bg)); }
+body.sticky-note[data-tint="1"] { --tint-bg: color-mix(in srgb, var(--theme-note-bg) var(--tint-mix), var(--tint-1)); }
+body.sticky-note[data-tint="2"] { --tint-bg: color-mix(in srgb, var(--theme-note-bg) var(--tint-mix), var(--tint-2)); }
+body.sticky-note[data-tint="3"] { --tint-bg: color-mix(in srgb, var(--theme-note-bg) var(--tint-mix), var(--tint-3)); }
+body.sticky-note[data-tint="4"] { --tint-bg: color-mix(in srgb, var(--theme-note-bg) var(--tint-mix), var(--tint-4)); }
+body.sticky-note[data-tint="5"] { --tint-bg: color-mix(in srgb, var(--theme-note-bg) var(--tint-mix), var(--tint-5)); }
 /* Menus opened from a little sticky (due date, priority, list) fit inside its window. */
 .sticky-note .menu.floating { max-width: calc(100vw - 12px); max-height: calc(100vh - 12px); overflow-y: auto; }
 .sticky-note #due-menu { width: calc(100vw - 12px); padding: 6px; }

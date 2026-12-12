@@ -175,6 +175,13 @@ function stickyTint(chat) {
   return h % 6;
 }
 
+/** A task's own sticky color as a CSS value, for its strip and preview inside someone else's stack. */
+function stickyTone(t) {
+  if (t?.color) return `var(--sticky-${t.color})`;
+  const tint = stickyTint(t?.chat);
+  return tint ? `color-mix(in srgb, var(--theme-note-bg) var(--tint-mix), var(--tint-${tint}))` : "var(--theme-note-bg)";
+}
+
 function fitSticky() {
   if (noteId == null || editingId != null) return;
   const body = document.body, root = document.querySelector(".note-root");
@@ -369,6 +376,8 @@ async function renderStack() {
     b.textContent = all.find(t => t.id === Number(id))?.title || "Task";
     b.title = "Click to bring to front. Right-click to unstack.";
     b.style.zIndex = String(i + 1);
+    // Each task keeps its own color in a stack.
+    b.style.setProperty("--tab-bg", stickyTone(all.find(t => t.id === Number(id))));
     b.addEventListener("pointerdown", tabDown);
     b.addEventListener("mouseenter", () => previewSoon(id));
     b.addEventListener("mouseleave", endPreview);
@@ -437,6 +446,7 @@ async function showPreview(id) {
   const t = all.find(t => t.id === Number(id));
   if (previewFor !== id || !t) return;
   const p = $("stack-preview");
+  p.style.setProperty("--tab-bg", stickyTone(t));
   p.querySelector("h2").textContent = t.title;
   const kids = kidsOf(all, t.id);
   p.querySelector(".preview-body").innerHTML = TinyClipboard.detailsHtml(t.details) +

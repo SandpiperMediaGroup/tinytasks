@@ -101,6 +101,13 @@ function installMock() {
     // The corner: back to the default size.
     await note.locator('#size-reset').dblclick();
     assert.deepEqual(await note.evaluate(() => testState.calls.filter(c => c.cmd === 'collapse_note').pop().a), { collapsed: false, height: 220, min: 140, width: 220 });
+    // Any corner does it, the top ones too (not rolling the note up).
+    await note.evaluate(() => { testState.calls.length = 0; });
+    const vp = note.viewportSize();
+    await note.mouse.dblclick(vp.width - 3, 3);
+    assert.deepEqual(await note.evaluate(() => testState.calls.filter(c => c.cmd === 'collapse_note').map(c => c.a)), [{ collapsed: false, height: 220, min: 140, width: 220 }], 'the top-right corner resets the size');
+    await note.mouse.dblclick(3, vp.height - 3);
+    assert.equal(await note.evaluate(() => testState.calls.filter(c => c.cmd === 'collapse_note').length), 2, 'the bottom-left corner too');
     // On Windows the app passes on a double-click on the corner's resize border.
     await note.evaluate(() => { testState.calls.length = 0; testState.fire('size-reset', 'note-1'); testState.fire('size-reset', 'note-2'); });
     assert.deepEqual(await note.evaluate(() => testState.calls.filter(c => c.cmd === 'collapse_note').map(c => c.a)), [{ collapsed: false, height: 220, min: 140, width: 220 }], 'only the double-clicked note resets');

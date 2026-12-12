@@ -23,32 +23,6 @@ const ICONS: [(&str, &[u8]); 12] = [
     ("snowfall", include_bytes!("../icons/themes/snowfall.png")),
 ];
 
-/// The icon's color per theme (the first color of a gradient). Keep in step with THEMES in scripts/make_icons.py.
-pub const STICKY: [(&str, [u8; 3]); 12] = [
-    ("parchment", [255, 214, 92]),
-    ("midnight", [183, 169, 244]),
-    ("forest", [175, 208, 154]),
-    ("solarized", [127, 203, 196]),
-    ("paper", [241, 241, 239]),
-    ("newsprint", [232, 38, 27]),
-    ("harbor", [20, 40, 74]),
-    ("dusk", [255, 201, 168]),
-    ("graphite", [43, 50, 60]),
-    ("seaglass", [159, 227, 214]),
-    ("tomato", [216, 64, 43]),
-    ("snowfall", [31, 90, 67]),
-];
-
-/// The glyph's color where it isn't the usual dark ink (dark or saturated stickies), so the
-/// tray count stays readable. Keep in step with THEMES in scripts/make_icons.py.
-const INK: [(&str, [u8; 3]); 5] = [
-    ("newsprint", [255, 255, 255]),
-    ("harbor", [255, 160, 112]),
-    ("graphite", [106, 173, 255]),
-    ("tomato", [255, 247, 234]),
-    ("snowfall", [255, 255, 255]),
-];
-
 static CURRENT: Mutex<Option<String>> = Mutex::new(None);
 
 /// The theme the icon was last painted for (Parchment until the UI says otherwise).
@@ -56,20 +30,8 @@ pub fn theme() -> String {
     CURRENT.lock().ok().and_then(|t| t.clone()).unwrap_or_else(|| "parchment".into())
 }
 
-/// The sticky color for the current theme.
-#[allow(dead_code)]
-pub fn sticky() -> [u8; 3] {
-    let t = theme();
-    STICKY.iter().find(|(id, _)| *id == t).map(|(_, c)| *c).unwrap_or(STICKY[0].1)
-}
-
-/// The ink for the tray's count and check on the current theme's sticky color.
-pub fn ink() -> [u8; 3] {
-    let t = theme();
-    INK.iter().find(|(id, _)| *id == t).map(|(_, c)| *c).unwrap_or([40, 36, 30])
-}
-
-fn png(theme: &str) -> &'static [u8] {
+/// The theme's icon as PNG bytes (Parchment for an unknown theme).
+pub fn png(theme: &str) -> &'static [u8] {
     ICONS.iter().find(|(id, _)| *id == theme).map(|(_, b)| *b).unwrap_or(ICONS[0].1)
 }
 
@@ -99,7 +61,7 @@ pub fn set_app_icon(app: AppHandle, window: tauri::WebviewWindow, theme: String)
         let bytes = if theme == "parchment" { None } else { Some(png(&theme)) };
         let _ = app.run_on_main_thread(move || dock(bytes));
     }
-    // The tray shows the open count on the sticky color, so redraw it.
+    // The tray shows the same sticky, drawn at the tray's own size, so redraw it.
     crate::app::refresh_badge(&app);
     let _ = icon;
 }

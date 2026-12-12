@@ -2,11 +2,11 @@
 //! another computer through a synced folder), pops a notification, keeps the tray badge current.
 
 use crate::store::{self, Task};
-use crate::{desk, launch, notify, trayicon};
+use crate::{desk, launch, notify, stickies, trayicon};
 use std::collections::HashSet;
 use std::time::Duration;
 use tauri::image::Image;
-use tauri::menu::{Menu, MenuItem};
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, WindowEvent};
 use tauri_plugin_dialog::DialogExt;
@@ -40,15 +40,20 @@ pub fn run(background: bool) {
         .invoke_handler(tauri::generate_handler![
             get_empty_list_cleanup, archive_empty_lists, get_task_questions, submit_question_response,
             list, add_task, edit_task, set_done, set_priority, set_due, set_desk, delete_task, open_link, open_detail_link, open_note,
-            location, pick_folder, open_file, list_note, add_subtask, set_subtask_mode, reorder_subtasks, reorder_tasks, close_note, drag_note, open_about_link,
+            location, pick_folder, open_file, list_note, add_subtask, set_subtask_mode, reorder_subtasks, reorder_tasks, close_note, open_about_link,
             open_settings, close_settings, open_basics, close_basics, list_chats, create_list, rename_list, archive_list, delete_list,
             ensure_sidebar_visible, app_info, check_for_updates, get_desk, review_desk, edit_desk_time, add_to_desk, set_work_hours, desk_haptic,
-            crate::menu::sync_menu, crate::menu::show_app_menu, crate::menu::quit_app, crate::appicon::set_app_icon
+            crate::menu::sync_menu, crate::menu::show_app_menu, crate::menu::quit_app,
+            new_sticky, stickies::open_sticky_notes, crate::clipboard::copy_rich,
+            crate::arrange::sticky_paths, crate::arrange::arrange_stickies, crate::arrange::set_stickies_visible, crate::arrange::collapse_note,
+            crate::stacks::stack_state, crate::stacks::drag_start, crate::stacks::drag_to, crate::stacks::drag_end, crate::stacks::stack_front, crate::stacks::unstack,
+            crate::appicon::set_app_icon
         ])
         .setup(move |app| {
             launch::clear_quiet_request();
             launch::heartbeat();
             let identity_just_registered = notify::init(app.handle());
+            crate::layers::init(app.handle());
             crate::menu::install(app.handle())?;
             // Windows and Linux: the header is the title bar, with its own window buttons.
             #[cfg(not(target_os = "macos"))]
@@ -57,6 +62,11 @@ pub fn run(background: bool) {
                 app,
                 &[
                     &MenuItem::with_id(app, "show", "Show TinyTasks", true, None::<&str>)?,
+                    &PredefinedMenuItem::separator(app)?,
+                    &MenuItem::with_id(app, "stickies-copy", "Copy all sticky notes", true, None::<&str>)?,
+                    &MenuItem::with_id(app, "stickies-arrange", "Arrange sticky notes", true, None::<&str>)?,
+                    &MenuItem::with_id(app, "stickies-toggle", "Hide or show sticky notes", true, None::<&str>)?,
+                    &PredefinedMenuItem::separator(app)?,
                     &MenuItem::with_id(app, "tray-quit", "Quit TinyTasks", true, None::<&str>)?,
                 ],
             )?;
@@ -80,16 +90,38 @@ pub fn run(background: bool) {
             if !background {
                 show(app.handle());
             }
+            // Bring back the sticky notes that were open when TinyTasks last quit.
+            let titles: std::collections::HashMap<String, String> = store::load()
+                .map(|l| l.tasks().map(|t| (t.id.to_string(), t.title.clone())).collect())
+                .unwrap_or_default();
+            stickies::restore(app.handle(), |id| titles.get(id).cloned());
             watch(app.handle().clone(), identity_just_registered);
             Ok(())
         })
         .on_window_event(|window, event| {
-            // Closing the window just tucks it away; quit from the tray menu.
-            if let WindowEvent::CloseRequested { api, .. } = event {
-                if window.label() == "main" {
+            let quitting = QUIT_FLUSHED.load(std::sync::atomic::Ordering::SeqCst);
+            let sticky = stickies::is_sticky(window.label());
+            let this = || window.app_handle().get_webview_window(window.label());
+            match event {
+                // Closing the window just tucks it away; quit from the tray menu.
+                WindowEvent::CloseRequested { api, .. } if window.label() == "main" => {
                     api.prevent_close();
                     let _ = window.hide();
                 }
+                // Closing a sticky note (X, Cmd+W, Alt+F4) means it shouldn't come back after a
+                // restart. Quitting keeps them, like Windows Sticky Notes.
+                WindowEvent::CloseRequested { .. } if sticky && !quitting => {
+                    if let Some(w) = this() { stickies::forget_window(&w); }
+                }
+                WindowEvent::Moved(_) | WindowEvent::Resized(_) if sticky && !quitting => {
+                    if let Some(w) = this() { stickies::remember(&w); }
+                }
+                WindowEvent::Destroyed if sticky => {
+                    stickies::closed(window.label());
+                    stickies::changed(window.app_handle());
+                }
+                WindowEvent::Focused(true) => crate::layers::focused(window.app_handle(), window.label()),
+                _ => {}
             }
         })
         .build(tauri::generate_context!())
@@ -447,6 +479,8 @@ fn set_desk(app: AppHandle, id: i64, on: bool) -> Res<Vec<Task>> {
 #[tauri::command]
 fn delete_task(app: AppHandle, id: i64) -> Res<Vec<Task>> {
     store::change(|l| Ok(l.delete(id)))?;
+    // A stack lets a deleted task go; the nearest task behind comes forward if it was in front.
+    crate::stacks::let_go(&app, &id.to_string());
     reply(&app)
 }
 
@@ -588,35 +622,28 @@ fn close_settings(window: tauri::WebviewWindow) -> Res<()> {
 #[tauri::command]
 async fn open_note(app: AppHandle, id: i64) -> Res<()> {
     let task = store::load()?.get(id).ok_or("That task is gone.")?;
-    let label = format!("note-{id}");
-    if let Some(window) = app.get_webview_window(&label) {
-        window.unminimize().map_err(|e| e.to_string())?;
-        window.show().map_err(|e| e.to_string())?;
-        return window.set_focus().map_err(|e| e.to_string());
+    stickies::open(&app, &id.to_string(), &task.title, stickies::Place::Default)
+}
+
+/// The + on a sticky note: a new task in the same list, as a sticky note beside this one, ready
+/// for its title.
+#[tauri::command]
+async fn new_sticky(app: AppHandle, window: tauri::WebviewWindow, chat: Option<String>) -> Res<()> {
+    if !stickies::is_sticky(window.label()) { return Err("Only sticky notes can do this.".into()); }
+    let title = "New task";
+    let id = store::change(|l| Ok(l.add(store::NewTask { title, details: "", agent: "", chat: chat.as_deref().unwrap_or(""), link: "", priority: None, due: None, mydesk: false })))?;
+    reply(&app)?;
+    stickies::open(&app, &id.to_string(), title, stickies::Place::Beside(window))
+}
+
+#[tauri::command]
+fn close_note(app: AppHandle, window: tauri::WebviewWindow) -> Res<()> {
+    if !stickies::is_sticky(window.label()) { return Err("Only sticky notes can be closed here.".into()); }
+    // In a stack, X closes only the front task; the nearest one behind comes forward.
+    if let Some(front) = stickies::path_of(&window) {
+        if !stickies::behind(window.label()).is_empty() && crate::stacks::let_go(&app, &front) { return Ok(()); }
     }
-    tauri::WebviewWindowBuilder::new(&app, label, tauri::WebviewUrl::App(format!("index.html?task={id}").into()))
-        .title(format!("{} — TinyTasks", task.title))
-        .inner_size(340.0, 300.0)
-        .min_inner_size(280.0, 180.0)
-        .always_on_top(false)
-        .decorations(false)
-        .shadow(true)
-        .disable_drag_drop_handler()
-        .build()
-        .map_err(|e| e.to_string())?;
-    Ok(())
-}
-
-#[tauri::command]
-fn close_note(window: tauri::WebviewWindow) -> Res<()> {
-    if !window.label().starts_with("note-") { return Err("Only sticky notes can be closed here.".into()); }
     window.close().map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-fn drag_note(window: tauri::WebviewWindow) -> Res<()> {
-    if !window.label().starts_with("note-") { return Err("Only sticky notes can be moved here.".into()); }
-    window.start_dragging().map_err(|e| e.to_string())
 }
 
 #[tauri::command]

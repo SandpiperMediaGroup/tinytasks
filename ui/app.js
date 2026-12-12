@@ -9,6 +9,7 @@ const store = {
   set: (k, v) => { try { localStorage.setItem(k, v); } catch {} },
 };
 let view = store.get("view", "all");
+// Stickies only shows while a task is open as a sticky note, so the app starts elsewhere.
 if (!["all", "desk", "done", "today", "upcoming"].includes(view)) view = "all";
 let selectedChat = null;
 try { selectedChat = JSON.parse(store.get("selectedList", "null")); } catch {}
@@ -31,6 +32,7 @@ const navIcons = {
   upcoming: '<path d="M20 10V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5M4 9h16M8 2v4M16 2v4M14 16h7m-3-3 3 3-3 3"/>',
   done: '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
   all: '<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>',
+  stickies: '<path d="M5 4h14v10l-6 6H5zM13 20v-6h6"/>',
   ...LIST_ICON_PATHS,
 };
 function symbolIcon(name) {
@@ -51,7 +53,7 @@ const legacyGroup = Object.hasOwn(groupLabels, store.get("groupBy", "time")) ? s
 const layouts = {};
 let savedLayouts = {};
 try { savedLayouts = JSON.parse(store.get("listLayouts", "{}")) || {}; } catch {}
-for (const name of ["all", "desk", "done", "today", "upcoming"]) {
+for (const name of ["all", "desk", "done", "today", "upcoming", "stickies"]) {
   const saved = savedLayouts[name] || {};
   const grouping = Object.hasOwn(groupLabels, saved.groupBy) && (saved.groupBy !== "completed" || name === "done") ? saved.groupBy : name === "done" ? "none" : legacyGroup === "completed" ? "time" : legacyGroup;
   const ordering = Object.hasOwn(orderLabels, saved.orderBy) && (saved.orderBy !== "completed" || name === "done")
@@ -238,6 +240,9 @@ function row(t, parent = null, index = 0, deskItem = null) {
   }
   const due = li.querySelector(".due");
   attributeControl(due, "Edit due date", () => { openDueMenu(due, t); dueMenu.querySelector('[data-quick="0"]').focus(); });
+  // Hovering the due date shows an x over its right end that clears it; the chip keeps its size.
+  const clearDue = due.querySelector(".chip-x");
+  clearDue.onclick = e => { e.stopPropagation(); if (!suppressSubtaskClick) act("set_due", { id: t.id, due: null }); };
   // Grouped by due date, only the Today and Tomorrow headers name the day; other rows keep it.
   const headerSaysDay = by === "due" && t.due && [0, 1].includes(daysUntil(t.due));
   if (properties.due && t.due && !done && !headerSaysDay) {
@@ -569,10 +574,11 @@ const VIEWS = {
   today: { name: "Today", empty: "Nothing due today.", show: t => t.done_at == null && t.due && daysUntil(t.due) <= 0 },
   upcoming: { name: "Upcoming", empty: "Nothing upcoming.", show: t => t.done_at == null && t.due && daysUntil(t.due) > 0 },
   done: { name: "Completed", empty: "Nothing finished this week.", show: (t) => t.done_at != null },
+  stickies: { name: "Stickies", empty: "Tasks you open as sticky notes show up here.", show: (t) => typeof stickyIds !== "undefined" && stickyIds.has(t.id) },
 };
 const tasksForView = (name) => name === "desk" && desk.state
   ? desk.entries(tasks).map(item => tasks.find(task => task.id === item.id))
-  : tasks.filter(t => (name === "desk" || t.parent_id == null) && VIEWS[name].show(t));
+  : tasks.filter(t => (name === "desk" || name === "stickies" || t.parent_id == null) && VIEWS[name].show(t));
 
 function render() {
   if (editingId != null || draggingSubtask != null || draggingTask != null || reorderingList) return;
@@ -616,9 +622,16 @@ function render() {
         // Overdue and Today read in the same red and orange as the due dates on rows.
         if (groupBy === "due" && g.k <= 1) toggle.dataset.when = g.k === 0 ? "late" : "today";
         const text = groupBy === "priority" && g.k !== 9 ? "" : g.label || "Personal";
-        toggle.append(text, Object.assign(document.createElement("span"), { className: "n", textContent: g.items.length }));
-        toggle.appendChild(Object.assign(document.createElement("span"), { className: "group-chevron", textContent: "›" }));
+        // No count on group headers (screen readers still hear it in the label), and a real
+        // chevron that only fades in on hover; it turns only when the group opens or closes.
+        toggle.append(text);
+        const chevron = Object.assign(document.createElement("span"), { className: "group-chevron", innerHTML: '<svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>' });
+        chevron.setAttribute("aria-hidden", "true");
+        toggle.appendChild(chevron);
         toggle.onclick = () => {
+          toggle.classList.add("just-toggled");
+          clearTimeout(toggle.turnTimer);
+          toggle.turnTimer = setTimeout(() => toggle.classList.remove("just-toggled"), 200);
           ul.hidden = !ul.hidden;
           toggle.setAttribute("aria-expanded", !ul.hidden);
           ul.hidden ? collapsedGroups.add(key) : collapsedGroups.delete(key);
@@ -691,7 +704,9 @@ function renderSidebar() {
     button.onclick = action;
     return button;
   };
-  $("primary-nav").replaceChildren(...[["desk", "My Desk"], ["today", "Today"], ["upcoming", "Upcoming"], ["all", "All"], ["done", "Completed"]].map(([name, label]) => {
+  // Stickies shows under All only while a task is open as a sticky note.
+  const stickiesOpen = typeof stickyIds !== "undefined" && stickyIds.size > 0;
+  $("primary-nav").replaceChildren(...[["desk", "My Desk"], ["today", "Today"], ["upcoming", "Upcoming"], ["all", "All"], ...(stickiesOpen ? [["stickies", "Stickies"]] : []), ["done", "Completed"]].map(([name, label]) => {
     const button = navButton(label, tasksForView(name).length, selectedChat == null && view === name, () => selectView(name));
     if (name === "desk" && desk.statusText()) { button.querySelector(".n").textContent = desk.statusText(); button.querySelector(".n").classList.add("desk-review-badge"); }
     button.prepend(symbolIcon(name));
@@ -1266,6 +1281,7 @@ function runMenu(id) {
     case "basics": return openBasics();
     case "github": return invoke("open_about_link", { destination: "source" }).catch(err => notice(String(err)));
     case "quit": return quitApp();
+    case "stickies-copy": return copyAllStickies();
   }
 }
 if (noteId == null) {
@@ -1400,11 +1416,6 @@ async function closeNote() {
   invoke("close_note").catch(e => notice(String(e)));
 }
 $("close-note").onclick = closeNote;
-$("note-handle").onmousedown = (e) => {
-  if (e.button !== 0 || e.target.closest("button")) return;
-  e.preventDefault();
-  invoke("drag_note").catch(e => notice(String(e)));
-};
 async function pickFolder() {
   closeFloating();
   try {

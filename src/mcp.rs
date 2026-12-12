@@ -41,7 +41,7 @@ pub fn run() {
             }
             "ping" => Ok(json!({})),
             "tools/list" => Ok(json!({ "tools": tools() })),
-            "tools/call" if !crate::assistants::access_on() => Ok(text(crate::assistants::off_message(), true)),
+            "tools/call" if !crate::assistants::access_on() => Ok(text(crate::assistants::refusal(), true)),
             "tools/call" => Ok(call(&client, params)),
             _ => Err(json!({"code": -32601, "message": format!("method not found: {method}")})),
         };
@@ -298,7 +298,8 @@ fn add_tasks(client: &str, args: &Value) -> Result<String, String> {
             Value::Null => None,
             v => Some(v.as_str().filter(|d| store::valid_due(d)).ok_or("`due` must be a date like 2026-11-06")?),
         };
-        let link = t["link"].as_str().unwrap_or(default_link);
+        let link = t["link"].as_str().unwrap_or(default_link).trim();
+        legacy_link(link)?;
         let details = t["details"].as_str().unwrap_or("");
         let mydesk = t["mydesk"].as_bool().unwrap_or(false);
         batch.push(store::NewTask { title, details, agent, chat, link, priority, due, mydesk });
@@ -340,6 +341,7 @@ fn update_task(args: &Value) -> Result<String, String> {
         Some(Value::Null) => Some(None),
         Some(v) => Some(Some(v.as_str().filter(|d| store::valid_due(d)).ok_or("`due` must be a date like 2026-11-06, or null")?)),
     };
+    if let Some(link) = field("link") { legacy_link(link)?; }
     let changes = store::Changes {
         agent: None,
         title: field("title"),
@@ -386,6 +388,13 @@ fn set_desk(client: &str, args: &Value) -> Result<String, String> {
     store::change(|list| desk::legacy_suggest(list, &store::today(), client, items))?;
     crate::launch::ensure_app_running();
     Ok("Suggested these tasks for today's My Desk. Waiting for the user's Accept/Decline.".into())
+}
+
+/// Links are one line, like the modern tools require: a line break in one could end the task's
+/// line in the file and start something else.
+fn legacy_link(link: &str) -> Result<(), String> {
+    if link.chars().any(|c| c.is_control()) { return Err("`link` must be one line".into()); }
+    Ok(())
 }
 
 /// Accepts 12, "12" and "#12" (add_tasks reports ids as "#12").

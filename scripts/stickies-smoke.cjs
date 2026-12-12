@@ -31,7 +31,14 @@ function installMock() {
         case 'list_chats': return ['Launch'];
         case 'get_desk': return { date: '2026-12-11', work_start: '09:00', work_end: '17:00', items: [], proposal: null, proposal_error: null };
         case 'location': return { short: 'This computer' };
-        case 'stack_state': return { front: params.get('task'), behind: [...testState.behind], open_height: null };
+        case 'stack_state': return { front: testState.front ?? params.get('task'), behind: [...testState.behind], open_height: null };
+        case 'drag_has_target': return !!testState.dropTarget;
+        case 'edit_task': {
+          if (testState.failSave) throw 'File unavailable';
+          const t = tasks.find(t => t.id === a.id);
+          for (const field of ['title', 'details']) if (field in a) t[field] = a[field];
+          return structuredClone(tasks);
+        }
         case 'open_sticky_notes': return [...testState.openStickies];
         case 'sticky_paths': return ['2', '1'];
         case 'get_task_questions': return { store_uuid: 'x', questions: [] };
@@ -91,6 +98,37 @@ function installMock() {
     await note.locator('#note-handle').click({ position: { x: 150, y: 10 } });
     assert.ok(await note.evaluate(() => testState.calls.some(c => c.cmd === 'drag_start')));
     assert.equal(await note.locator('#stack-tabs').isHidden(), true, 'no strips without a stack');
+
+    // Dropping a note on another while typing saves first; if that fails, it's only moved.
+    const editTitle = async text => {
+      await note.locator('.task .title-text').first().click();
+      await note.locator('.edit-title').fill(text);
+    };
+    await note.evaluate(() => { testState.calls = []; testState.dropTarget = 'note-2'; testState.failSave = true; });
+    await editTitle('Typed, then dropped');
+    await note.locator('#note-handle').click({ position: { x: 150, y: 10 } });
+    await note.waitForFunction(() => testState.calls.some(c => c.cmd === 'drag_end'));
+    assert.deepEqual(await note.evaluate(() => testState.calls.find(c => c.cmd === 'drag_end').a), { stack: false }, 'not stacked when the text could not be saved');
+    assert.equal(await note.locator('.edit-title').inputValue(), 'Typed, then dropped', 'the text is kept');
+    await note.evaluate(() => { testState.calls = []; testState.failSave = false; });
+    await note.locator('#note-handle').click({ position: { x: 150, y: 10 } });
+    await note.waitForFunction(() => testState.calls.some(c => c.cmd === 'drag_end'));
+    const order = await note.evaluate(() => testState.calls.map(c => c.cmd));
+    assert.ok(order.indexOf('edit_task') >= 0 && order.indexOf('edit_task') < order.indexOf('drag_end'), `saved before stacking: ${order}`);
+    assert.deepEqual(await note.evaluate(() => testState.calls.find(c => c.cmd === 'drag_end').a), { stack: true });
+    assert.equal(await note.evaluate(() => testState.tasks[0].title), 'Typed, then dropped');
+    await note.evaluate(() => { testState.dropTarget = null; });
+
+    // Another note dropped onto this one: it reloads on that task only after the edit here is saved.
+    await note.evaluate(() => { testState.failSave = true; });
+    await editTitle('Typed while another note lands');
+    await note.evaluate(() => { testState.front = '2'; testState.fire('stack-changed', 'note-1'); });
+    await note.waitForFunction(() => /Couldn't save/.test(document.querySelector('#notice').innerText));
+    assert.match(note.url(), /task=1/, 'no reload while the text is unsaved');
+    assert.equal(await note.locator('.edit-title').inputValue(), 'Typed while another note lands');
+    await note.evaluate(() => { testState.failSave = false; });
+    await note.locator('.edit-title').press('Enter');
+    await note.waitForURL(/task=2/);
 
     // ---- a stack ----
     const stack = await context.newPage();

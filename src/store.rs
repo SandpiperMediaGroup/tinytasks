@@ -102,22 +102,46 @@ fn open_count_in(text: &str) -> usize {
 pub fn use_folder(dir: &Path) -> Result<String, String> {
     let _lock = lock()?;
     recover_archive(&data_dir().join("archive-pending.json"))?;
+    let (old, chosen) = location();
+    use_folder_in(&old, chosen, dir, &setting_file())
+}
+
+fn use_folder_in(old: &Path, chosen: bool, dir: &Path, setting: &Path) -> Result<String, String> {
     let new = dir.join("tasks.md");
-    let old = path();
-    if same_file(&old, &new) {
+    if same_file(old, &new) {
         return Ok("Your tasks are already kept there.".into());
     }
     let existing = read(&new)?;
+    // The current list, or why it can't be read. An unreadable list is never taken for an empty
+    // one: that would start a separate list and leave the real one behind without saying so.
+    let current = read_list(old, chosen);
     let msg = if parse(&existing).tasks().next().is_some() {
         let theirs = open_count_in(&existing);
-        let ours = fs::read_to_string(&old).map(|t| open_count_in(&t)).unwrap_or(0);
         let mut m = format!("Using the list already in that folder ({theirs} open).");
-        if ours > 0 {
-            m += &format!(" The {ours} open tasks you had stay in the old file.");
+        match &current {
+            Ok(text) => {
+                let ours = open_count_in(text);
+                if ours > 0 { m += &format!(" The {ours} open tasks you had stay in the old file."); }
+            }
+            Err(_) => m += &format!(" Your old list at {} couldn't be read, so it stays there as it was.", old.display()),
         }
         m
     } else {
-        let current = fs::read_to_string(&old).unwrap_or_default();
+        let current = match current {
+            Ok(text) => text,
+            // The user made an empty tasks.md there on purpose: start using it, and say so.
+            Err(_) if new.exists() && existing.trim().is_empty() => {
+                let msg = format!("Using the empty list in that folder. Your old list at {} couldn't be read, so it stays there as it was.", old.display());
+                write(&new, &format!("{HEADER}\n"))?;
+                save_setting(setting, &new)?;
+                return Ok(msg);
+            }
+            Err(e) => return Err(format!(
+                "{e} TinyTasks didn't switch folders, so nothing was lost. Once the old list can be read, \
+                 try again to move it. To start a new, empty list there instead, put an empty file \
+                 named tasks.md in that folder and choose it again."
+            )),
+        };
         let mut text = match (existing.trim().is_empty(), current.trim().is_empty()) {
             (true, _) => current,
             (false, true) => existing,
@@ -133,8 +157,13 @@ pub fn use_folder(dir: &Path) -> Result<String, String> {
             n => format!("Moved your {n} tasks there. The old file stays where it was, as a backup."),
         }
     };
-    fs::write(setting_file(), new.to_string_lossy().as_bytes()).map_err(|e| write_error(e, &setting_file()))?;
+    save_setting(setting, &new)?;
     Ok(msg)
+}
+
+/// Where the list is, written whole in one step so an interrupted write can't leave it cut off.
+fn save_setting(setting: &Path, list: &Path) -> Result<(), String> {
+    crate::fsutil::replace(setting, list.to_string_lossy().as_bytes()).map_err(|e| write_error(e, setting))
 }
 
 // ---- reading and writing ----
@@ -191,27 +220,98 @@ struct Section {
 }
 
 fn sections(text: &str) -> Vec<Section> {
-    let mut result: Vec<Section> = Vec::new();
-    let (mut offset, mut comment, mut fence) = (0, false, false);
+    let lines = split_lines(text);
+    // Byte offset of each line, so sections can be cut from the original text.
+    let mut offsets = Vec::with_capacity(lines.len() + 1);
+    let mut offset = 0;
     for raw in text.split_inclusive('\n') {
-        let line = raw.trim_end_matches(['\r', '\n']);
-        let hidden = comment || fence || line.contains("<!--");
-        if !hidden {
-            if let Some(name) = heading(line) {
-                if let Some(previous) = result.last_mut() { previous.end = offset; }
-                result.push(Section { name, start: offset, body: offset + raw.len(), end: text.len() });
-            } else if result.is_empty() && checkbox(line).is_some() {
-                result.push(Section { name: String::new(), start: offset, body: offset, end: text.len() });
+        offsets.push(offset);
+        offset += raw.len();
+    }
+    offsets.push(text.len());
+    let mut result: Vec<Section> = Vec::new();
+    for (i, piece) in pieces(&lines) {
+        match piece {
+            Piece::Text => {
+                if let Some(name) = heading(lines[i]) {
+                    if let Some(previous) = result.last_mut() { previous.end = offsets[i]; }
+                    result.push(Section { name, start: offsets[i], body: offsets[i + 1], end: text.len() });
+                }
             }
+            Piece::Task { .. } if result.is_empty() => {
+                result.push(Section { name: String::new(), start: offsets[i], body: offsets[i], end: text.len() });
+            }
+            _ => {}
         }
+    }
+    result
+}
+
+/// The lines of the file without their line endings (and without an empty line after the last
+/// newline), one for each piece `split_inclusive('\n')` gives.
+fn split_lines(text: &str) -> Vec<&str> {
+    let mut lines: Vec<&str> = text.split('\n').map(|l| l.strip_suffix('\r').unwrap_or(l)).collect();
+    if lines.last() == Some(&"") {
+        lines.pop(); // the file's final newline
+    }
+    lines
+}
+
+/// How a line is read.
+enum Piece<'a> {
+    /// Inside a `<!-- comment -->` or a ``` fence, or a line with a comment in it: never a task
+    /// or a list heading (the header shows examples of both).
+    Hidden,
+    /// Any other line that isn't a task, list headings included.
+    Text,
+    /// A task line and the indented lines under it (its details), up to line `end`.
+    Task { done: bool, rest: &'a str, end: usize },
+}
+
+/// The one reading of the file's structure. The window's tasks and the raw sections that renaming,
+/// archiving and deleting a list cut out both come from here, so they can't disagree: a fence
+/// or comment in a task's details is part of the details, not the start of hidden text that
+/// could swallow the next list.
+fn pieces<'a>(lines: &[&'a str]) -> Vec<(usize, Piece<'a>)> {
+    let mut out = Vec::new();
+    let (mut comment, mut fence) = (false, false);
+    let mut i = 0;
+    while i < lines.len() {
+        let line = lines[i];
+        let hidden = comment || fence || line.contains("<!--");
         if !comment && line.trim_start().starts_with("```") { fence = !fence; }
         if !fence {
             if let Some(open) = line.rfind("<!--") { comment = !line[open..].contains("-->"); }
             else if line.contains("-->") { comment = false; }
         }
-        offset += raw.len();
+        if hidden {
+            out.push((i, Piece::Hidden));
+            i += 1;
+            continue;
+        }
+        let Some((done, rest)) = checkbox(line) else {
+            out.push((i, Piece::Text));
+            i += 1;
+            continue;
+        };
+        // The body: indented lines below, blank lines included when more indented ones follow.
+        let mut end = i + 1;
+        let mut j = i + 1;
+        while j < lines.len() {
+            let l = lines[j];
+            if l.trim().is_empty() {
+                j += 1;
+            } else if l.starts_with(' ') || l.starts_with('\t') {
+                j += 1;
+                end = j;
+            } else {
+                break;
+            }
+        }
+        out.push((i, Piece::Task { done, rest, end }));
+        i = end;
     }
-    result
+    out
 }
 
 fn valid_chat_name(name: &str) -> Result<(), String> {
@@ -222,18 +322,34 @@ fn valid_chat_name(name: &str) -> Result<(), String> {
 }
 
 fn split_chat(text: &str, name: &str) -> Result<(String, String), String> {
-    let selected: Vec<_> = sections(text).into_iter().filter(|s| s.name == name).collect();
-    if selected.is_empty() { return Err("That list is gone. Refresh and try again.".into()); }
+    if !sections(text).iter().any(|s| s.name == name) { return Err("That list is gone. Refresh and try again.".into()); }
+    let (remaining, mut removed) = cut_sections(text, |n| n == name)?;
+    if name.is_empty() {
+        let newline = if text.contains("\r\n") { "\r\n" } else { "\n" };
+        removed = format!("## Personal{newline}{newline}{removed}");
+    }
+    Ok((remaining, removed))
+}
+
+/// Cuts the sections whose names `pick` chooses out of the text: (what stays, what was cut).
+/// Before anything is deleted or archived, checks that the cut holds exactly the tasks the
+/// window shows in those lists, and what stays holds every other task. If the file is put
+/// together in a way where that isn't so, nothing is cut.
+fn cut_sections(text: &str, pick: impl Fn(&str) -> bool) -> Result<(String, String), String> {
     let (mut remaining, mut removed, mut offset) = (String::new(), String::new(), 0);
-    for section in selected {
+    for section in sections(text).into_iter().filter(|s| pick(&s.name)) {
         remaining.push_str(&text[offset..section.start]);
         removed.push_str(&text[section.start..section.end]);
         offset = section.end;
     }
     remaining.push_str(&text[offset..]);
-    if name.is_empty() {
-        let newline = if text.contains("\r\n") { "\r\n" } else { "\n" };
-        removed = format!("## Personal{newline}{newline}{removed}");
+    let lines = |t: &str| -> Vec<String> { parse(t).tasks().map(|t| t.title.clone() + &t.details).collect() };
+    let all = parse(text);
+    let picked: Vec<String> = all.tasks().filter(|t| pick(&t.chat)).map(|t| t.title.clone() + &t.details).collect();
+    let kept: Vec<String> = all.tasks().filter(|t| !pick(&t.chat)).map(|t| t.title.clone() + &t.details).collect();
+    if lines(&removed) != picked || lines(&remaining) != kept {
+        return Err("TinyTasks can't safely tell where this list ends in the task file, so nothing was changed. \
+                    Open the file and look for an unfinished ``` code block or <!-- comment near this list.".into());
     }
     Ok((remaining, removed))
 }
@@ -249,7 +365,7 @@ fn rename_chat_text(text: &str, name: &str, new_name: &str) -> Result<String, St
     let (mut out, mut offset) = (String::new(), 0);
     for section in sections.into_iter().filter(|s| s.name == name) {
         out.push_str(&text[offset..section.start]);
-        out.push_str(&format!("## {new_name}{newline}"));
+        out.push_str(&format!("{}{newline}", heading_line(new_name)));
         offset = section.body;
     }
     out.push_str(&text[offset..]);
@@ -269,7 +385,7 @@ pub fn delete_chat(name: &str) -> Result<(), String> {
     recover_archive(&data_dir().join("archive-pending.json"))?;
     let (p, chosen) = location();
     let text = read_list(&p, chosen)?;
-    write(&p, &reconcile_removed(&split_chat(&text, name)?.0)?)
+    write(&p, &reconcile_removed(&keep_id_mark_text(&text, split_chat(&text, name)?.0))?)
 }
 
 #[derive(Deserialize, Serialize)]
@@ -300,7 +416,7 @@ fn recover_archive(journal: &Path) -> Result<(), String> {
 
 fn archive_chat_files(active: &Path, archive: &Path, journal: &Path, text: &str, name: &str) -> Result<(), String> {
     let (active_after, removed) = split_chat(text, name)?;
-    let active_after = reconcile_removed(&active_after)?;
+    let active_after = reconcile_removed(&keep_id_mark_text(text, active_after))?;
     let archive_before = read(archive)?;
     let mut archive_after = archive_before.clone();
     if !archive_after.is_empty() {
@@ -347,23 +463,7 @@ fn read(p: &Path) -> Result<String, String> {
 /// Write to a temporary file and swap it in, so nobody (Drive sync included) sees half a file.
 /// If replacement fails, retain the prior file and report the error; never truncate it in place.
 fn write(p: &Path, text: &str) -> Result<(), String> {
-    if let Some(dir) = p.parent() {
-        let _ = fs::create_dir_all(dir);
-    }
-    let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let tmp = p.with_file_name(format!(".{name}.tinytasks-tmp"));
-    use std::io::Write;
-    let swapped = (|| {
-        let mut file = fs::File::create(&tmp)?;
-        file.write_all(text.as_bytes())?;
-        file.sync_all()?;
-        fs::rename(&tmp, p)
-    })();
-    if let Err(error) = swapped {
-        let _ = fs::remove_file(&tmp);
-        return Err(write_error(error, p));
-    }
-    Ok(())
+    crate::fsutil::replace(p, text.as_bytes()).map_err(|e| write_error(e, p))
 }
 
 fn write_error(e: std::io::Error, p: &Path) -> String {
@@ -425,6 +525,23 @@ write @mydesk(today) and TinyTasks fills in the date.
 @subtasks(ordered): show a parent's subtasks as numbered steps. One level of subtasks is supported.
 Details go on lines indented two spaces under the task. Leave everything else as it is. -->";
 
+/// Ids are never reused. New tasks get the highest id plus one, so when the task holding the
+/// highest id is deleted, archived or moved away, this hidden line remembers it. Otherwise a
+/// sticky note, agent or second computer still holding the old id could change the new task.
+const ID_MARK: &str = "<!-- tinytasks-last-id ";
+
+/// `after` (what's left of `before` once tasks were taken out as text), remembering the highest
+/// id `before` had given out. Everything else is kept byte for byte.
+fn keep_id_mark_text(before: &str, after: String) -> String {
+    let top = parse(before).max_id();
+    if parse(&after).max_id() >= top { return after; }
+    let newline = if before.contains("\r\n") { "\r\n" } else { "\n" };
+    let line = format!("{ID_MARK}{top} -->{newline}");
+    let mut found = false;
+    let out: String = after.split_inclusive('\n').map(|l| if l.starts_with(ID_MARK) { found = true; line.as_str() } else { l }).collect();
+    if found { out } else { line + &after }
+}
+
 pub struct List {
     blocks: Vec<Block>,
     crlf: bool,
@@ -477,7 +594,12 @@ pub struct Changes<'a> {
 }
 
 fn heading(line: &str) -> Option<String> {
-    line.strip_prefix("## ").map(|h| h.trim().trim_end_matches('#').trim().to_string())
+    line.strip_prefix("## ").map(|h| h.trim().trim_end_matches('#').trim().replace("<\\!--", "<!--"))
+}
+
+/// A list's `## heading` line. A comment opener in the name is escaped, or it would hide the line.
+fn heading_line(name: &str) -> String {
+    format!("## {}", name.replace("<!--", "<\\!--"))
 }
 
 fn is_blank(b: &Block) -> bool {
@@ -499,70 +621,35 @@ fn checkbox(line: &str) -> Option<(bool, &str)> {
 
 pub fn parse(text: &str) -> List {
     let crlf = text.contains("\r\n");
-    let mut lines: Vec<&str> = text.split('\n').map(|l| l.strip_suffix('\r').unwrap_or(l)).collect();
-    if lines.last() == Some(&"") {
-        lines.pop(); // the file's final newline
-    }
+    let lines = split_lines(text);
     let mut blocks = Vec::new();
     let mut chat = String::new();
-    let mut in_comment = false;
-    let mut in_fence = false;
-    let mut i = 0;
-    while i < lines.len() {
+    for (i, piece) in pieces(&lines) {
         let line = lines[i];
-        // Nothing inside <!-- comments --> or ``` fences is a task (the header shows examples).
-        let was_hidden = in_comment || in_fence;
-        if line.trim_start().starts_with("```") {
-            in_fence = !in_fence;
-        }
-        if let Some(open) = line.rfind("<!--") {
-            in_comment = !line[open..].contains("-->");
-        } else if line.contains("-->") {
-            in_comment = false;
-        }
-        if was_hidden || in_comment || in_fence || line.contains("<!--") {
-            blocks.push(Block::Text(line.to_string()));
-            i += 1;
-            continue;
-        }
-        if let Some(h) = heading(line) {
-            chat = h;
-        }
-        let Some((done, rest)) = checkbox(line) else {
-            blocks.push(Block::Text(line.to_string()));
-            i += 1;
-            continue;
-        };
-        // The body: indented lines below, blank lines included when more indented ones follow.
-        let mut end = i + 1;
-        let mut j = i + 1;
-        while j < lines.len() {
-            let l = lines[j];
-            if l.trim().is_empty() {
-                j += 1;
-            } else if l.starts_with(' ') || l.starts_with('\t') {
-                j += 1;
-                end = j;
-            } else {
-                break;
+        match piece {
+            Piece::Hidden => blocks.push(Block::Text(line.to_string())),
+            Piece::Text => {
+                if let Some(h) = heading(line) { chat = h; }
+                blocks.push(Block::Text(line.to_string()));
+            }
+            Piece::Task { done, rest, end } => {
+                let details = lines[i + 1..end]
+                    .iter()
+                    .map(|l| {
+                        if l.trim().is_empty() {
+                            ""
+                        } else {
+                            l.strip_prefix("  ").or_else(|| l.strip_prefix('\t')).or_else(|| l.strip_prefix(' ')).unwrap_or(l)
+                        }
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                let mut entry = parse_task(rest, done, &chat);
+                entry.task.details = details;
+                entry.raw = Some(lines[i..end].iter().map(|l| l.to_string()).collect());
+                blocks.push(Block::Task(entry));
             }
         }
-        let details = lines[i + 1..end]
-            .iter()
-            .map(|l| {
-                if l.trim().is_empty() {
-                    ""
-                } else {
-                    l.strip_prefix("  ").or_else(|| l.strip_prefix('\t')).or_else(|| l.strip_prefix(' ')).unwrap_or(l)
-                }
-            })
-            .collect::<Vec<_>>()
-            .join("\n");
-        let mut entry = parse_task(rest, done, &chat);
-        entry.task.details = details;
-        entry.raw = Some(lines[i..end].iter().map(|l| l.to_string()).collect());
-        blocks.push(Block::Task(entry));
-        i = end;
     }
     let mut list = List { blocks, crlf, original: text.to_string() };
     list.fill_in();
@@ -598,6 +685,12 @@ fn parse_task(rest: &str, done: bool, chat: &str) -> Entry {
     while k < chars.len() {
         let (pos, c) = chars[k];
         let at_word_start = k == 0 || chars[k - 1].1.is_whitespace();
+        // An escaped character is part of the title (see `escape_title`).
+        if c == '\\' && chars.get(k + 1).is_some_and(|n| ESCAPED.contains(&n.1)) {
+            title.push(chars[k + 1].1);
+            k += 2;
+            continue;
+        }
         if at_word_start && c == '@' {
             let mut n = k + 1;
             while n < chars.len() && (chars[n].1.is_ascii_alphanumeric() || chars[n].1 == '-' || chars[n].1 == '_') {
@@ -635,7 +728,7 @@ fn parse_task(rest: &str, done: bool, chat: &str) -> Entry {
                         "due" if valid_due(value) => task.due = Some(value.to_string()),
                         "mydesk" => desk = Some(if valid_due(value) { value.to_string() } else { "today".to_string() }),
                         "from" => task.agent = value.to_string(),
-                        "link" => task.link = value.replace("%28", "(").replace("%29", ")"),
+                        "link" => task.link = value.replace("%28", "(").replace("%29", ")").replace("%3C!--", "<!--"),
                         "added" => task.created_at = parse_time(value).unwrap_or(0),
                         "done" => done_stamp = parse_time(value),
                         _ => extras.push(raw.to_string()),
@@ -686,13 +779,55 @@ fn one_line(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+/// Characters a backslash escapes in a title.
+const ESCAPED: [char; 4] = ['\\', '@', '#', '!'];
+
+/// A title as written in the file, so reading it back gives the same title. Without escaping,
+/// "Document the @priority(1) syntax" would come back with a priority, "@parent(7)" would make
+/// it a subtask, "#ops" a tag, and a comment opener would hide the tasks below it. Markdown
+/// viewers show these escapes as the plain characters.
+fn escape_title(title: &str) -> String {
+    let chars: Vec<char> = title.chars().collect();
+    let mut out = String::with_capacity(title.len());
+    for (k, &c) in chars.iter().enumerate() {
+        let word_start = k == 0 || chars[k - 1].is_whitespace();
+        let next = chars.get(k + 1).copied();
+        let escape = match c {
+            '\\' => next.is_some_and(|n| ESCAPED.contains(&n)),
+            '@' => word_start && attribute_at(&chars[k + 1..]),
+            '#' => word_start && next.is_some_and(char::is_alphabetic),
+            '!' => k > 0 && chars[k - 1] == '<' && chars[k + 1..].starts_with(&['-', '-']),
+            _ => false,
+        };
+        if escape { out.push('\\'); }
+        out.push(c);
+    }
+    out
+}
+
+/// Whether the text after an `@` would be read as an attribute: `name(` or a bare `mydesk`.
+fn attribute_at(rest: &[char]) -> bool {
+    let n = rest.iter().take_while(|c| c.is_ascii_alphanumeric() || **c == '-' || **c == '_').count();
+    n > 0 && (rest.get(n) == Some(&'(') || rest[..n].iter().collect::<String>() == "mydesk")
+}
+
+/// A one-line value inside `@name(...)` that can't end the line, the value or hide the line.
+fn attribute_value(s: &str) -> String {
+    one_line(s).replace(['(', ')'], "").replace("<!--", "")
+}
+
+/// A link as written in `@link(...)`: one word, with parentheses and comment openers encoded.
+fn link_value(link: &str) -> String {
+    link.split_whitespace().collect::<Vec<_>>().join("%20").replace('(', "%28").replace(')', "%29").replace("<!--", "%3C!--")
+}
+
 impl Entry {
     fn lines(&self) -> Vec<String> {
         if let Some(raw) = &self.raw {
             return raw.clone();
         }
         let t = &self.task;
-        let mut line = format!("- [{}] {}", if t.done_at.is_some() { "x" } else { " " }, one_line(&t.title));
+        let mut line = format!("- [{}] {}", if t.done_at.is_some() { "x" } else { " " }, escape_title(&one_line(&t.title)));
         if let Some(parent) = t.parent_id {
             line += &format!(" @parent({parent}) @position({})", t.position);
         }
@@ -715,16 +850,16 @@ impl Entry {
             line += &format!(" {x}");
         }
         if !t.agent.is_empty() {
-            line += &format!(" @from({})", one_line(&t.agent).replace(['(', ')'], ""));
+            line += &format!(" @from({})", attribute_value(&t.agent));
         }
         if !t.link.is_empty() {
-            line += &format!(" @link({})", t.link.trim().replace('(', "%28").replace(')', "%29"));
+            line += &format!(" @link({})", link_value(&t.link));
         }
         line += &format!(" @added({})", format_time(t.created_at));
         if let Some(d) = t.done_at {
             line += &format!(" @done({})", format_time(d));
         }
-        if let Some(uid) = &t.uid { line += &format!(" @uid({uid})"); }
+        if let Some(uid) = &t.uid { line += &format!(" @uid({})", attribute_value(uid)); }
         line += &format!(" @id({})", t.id);
         let mut out = vec![line];
         for l in t.details.trim_end().lines() {
@@ -805,7 +940,22 @@ impl List {
     }
 
     fn max_id(&self) -> i64 {
-        self.tasks().map(|t| t.id).max().unwrap_or(0).max(crate::desk::reserved_id(self))
+        self.tasks().map(|t| t.id).max().unwrap_or(0).max(crate::desk::reserved_id(self)).max(self.id_mark())
+    }
+
+    /// The highest id this file has given out, once that task is gone (see `ID_MARK`).
+    fn id_mark(&self) -> i64 {
+        self.blocks.iter().find_map(|b| match b {
+            Block::Text(t) => t.strip_prefix(ID_MARK)?.strip_suffix(" -->")?.trim().parse().ok(),
+            _ => None,
+        }).unwrap_or(0)
+    }
+
+    /// Remembers `top` as given out if no task holds it any more, so it's never handed out again.
+    fn keep_id_mark(&mut self, top: i64) {
+        if self.max_id() >= top { return; }
+        self.blocks.retain(|b| !matches!(b, Block::Text(t) if t.starts_with(ID_MARK)));
+        self.blocks.insert(0, Block::Text(format!("{ID_MARK}{top} -->")));
     }
 
     /// Ids and dates for tasks typed by hand (or by an agent editing the file), and fresh ids
@@ -890,7 +1040,7 @@ impl List {
             return Err("A list with that name already exists.".into());
         }
         // The marker keeps an intentionally empty list through tidy() and cloud round trips.
-        self.blocks.extend(["".to_string(), format!("## {name}"), "".to_string(), "<!-- TinyTasks list -->".to_string()].into_iter().map(Block::Text));
+        self.blocks.extend(["".to_string(), heading_line(name), "".to_string(), "<!-- TinyTasks list -->".to_string()].into_iter().map(Block::Text));
         Ok(())
     }
 
@@ -949,7 +1099,7 @@ impl List {
             if !self.blocks.is_empty() {
                 self.blocks.push(Block::Text(String::new()));
             }
-            self.blocks.push(Block::Text(format!("## {chat}")));
+            self.blocks.push(Block::Text(heading_line(&chat)));
             self.blocks.push(Block::Text(String::new()));
             self.blocks.push(Block::Task(e));
             return;
@@ -1160,6 +1310,7 @@ impl List {
 
     pub fn delete(&mut self, id: i64) -> bool {
         let Some(pos) = self.position(id) else { return false };
+        let top = self.max_id();
         self.blocks.remove(pos);
         self.blocks.retain(|b| !matches!(b, Block::Task(e) if e.task.parent_id == Some(id)));
         // Don't leave a double blank line behind.
@@ -1167,6 +1318,7 @@ impl List {
             self.blocks.remove(pos);
         }
         self.tidy();
+        self.keep_id_mark(top);
         true
     }
 
@@ -1494,6 +1646,163 @@ mod tests {
         assert_eq!(rename_chat_text(text, "A", "Renamed").unwrap().matches("## Renamed").count(), 2);
     }
 
+    // ---- review fixes (Dec 2026) ----
+
+    #[test]
+    fn titles_links_and_agents_come_back_exactly() {
+        let titles = [
+            "Document the @priority(1) syntax",
+            "Use @parent(7) @position(0) here",
+            "@mydesk is a word, @mydesk(2020-01-01) too",
+            "Tag #ops and #1 and C#",
+            "Hide <!-- this",
+            "x <!-- y --> z",
+            "--> closes nothing",
+            "A \\@ backslash, \\\\ two, \\#, <\\!-- and a last \\",
+            "email a@b.com and @john",
+            "```fence in a title",
+        ];
+        let mut list = parse("## Keep\n\n- [ ] Neighbor @id(50)\n");
+        let mut ids = vec![];
+        for title in titles {
+            ids.push(list.add(NewTask { title, agent: "odd (agent) <!-- x", link: "https://x.com/a(b)?q=<!--c", chat: "Keep", ..new_task("") }));
+        }
+        let text = list.render();
+        let restored = parse(&text);
+        for (id, title) in ids.iter().zip(titles) {
+            let t = restored.get(*id).unwrap_or_else(|| panic!("{title:?} lost:\n{text}"));
+            assert_eq!(t.title, title, "{text}");
+            assert_eq!((t.priority, t.parent_id, t.due.as_deref(), t.mydesk), (None, None, None, false), "{title:?}");
+            assert_eq!(t.link, "https://x.com/a(b)?q=<!--c");
+            assert!(!t.agent.contains("<!--") && !t.agent.contains('('));
+            assert_eq!(t.chat, "Keep");
+        }
+        assert_eq!(restored.tasks().count(), titles.len() + 1, "{text}");
+        assert_eq!(restored.get(50).unwrap().title, "Neighbor");
+        assert_eq!(parse(&text).render(), text, "stable once written");
+        // A line break in a link can't start a new line (or a heading) in the file.
+        let mut list = parse("");
+        let id = list.add(NewTask { link: "https://a.com/x\n## Injected\n- [ ] fake", ..new_task("Linked") });
+        let restored = parse(&list.render());
+        assert_eq!(restored.tasks().count(), 1);
+        assert_eq!(restored.chats(), vec![""]);
+        assert!(!restored.get(id).unwrap().link.contains('\n'));
+    }
+
+    #[test]
+    fn list_names_with_comment_openers_stay_visible() {
+        let mut list = parse("");
+        list.create_chat("Notes <!-- draft").unwrap();
+        let id = list.add(NewTask { chat: "Notes <!-- draft", ..new_task("Inside") });
+        let other = list.add(NewTask { chat: "Later", ..new_task("Later task") });
+        let restored = parse(&list.render());
+        assert_eq!(restored.chats(), vec!["Notes <!-- draft", "Later"]);
+        assert_eq!(restored.get(id).unwrap().chat, "Notes <!-- draft");
+        assert_eq!(restored.get(other).unwrap().chat, "Later");
+    }
+
+    #[test]
+    fn fences_and_comments_in_details_never_take_the_next_list() {
+        let text = "## A\n\n- [ ] Has an example @id(1)\n  ```js\n  let unfinished = true;\n  <!-- also open\n\n## B\n\n- [ ] Stays @id(2)\n- [ ] Stays too @id(3)\n";
+        let list = parse(text);
+        assert_eq!(list.chats(), vec!["A", "B"]);
+        assert_eq!(list.get(2).unwrap().chat, "B");
+        let (remaining, removed) = split_chat(text, "A").unwrap();
+        assert!(removed.contains("Has an example") && !removed.contains("Stays"), "{removed}");
+        assert_eq!(parse(&remaining).tasks().map(|t| t.id).collect::<Vec<_>>(), vec![2, 3]);
+        let (remaining, _) = split_chat(text, "B").unwrap();
+        assert_eq!(parse(&remaining).tasks().map(|t| t.id).collect::<Vec<_>>(), vec![1]);
+        // Archiving through the files gives the same cut.
+        let dir = archive_test_folder();
+        let (active, archive, journal) = (dir.join("tasks.md"), dir.join("archive.md"), dir.join("pending.json"));
+        fs::write(&active, text).unwrap();
+        archive_chat_files(&active, &archive, &journal, text, "A").unwrap();
+        let left = parse(&read(&active).unwrap());
+        assert_eq!(left.tasks().map(|t| t.id).collect::<Vec<_>>(), vec![2, 3]);
+        assert_eq!(parse(&read(&archive).unwrap()).tasks().map(|t| t.id).collect::<Vec<_>>(), vec![1]);
+        fs::remove_dir_all(dir).unwrap();
+        // Hidden text that really is outside any task still hides headings, for both readers.
+        let hidden = "## A\n- [ ] One @id(1)\n```\n## Not a list\n- [ ] not a task\n```\n## B\n- [ ] Two @id(2)\n";
+        assert_eq!(parse(hidden).chats(), vec!["A", "B"]);
+        assert_eq!(parse(&split_chat(hidden, "A").unwrap().0).tasks().map(|t| t.id).collect::<Vec<_>>(), vec![2]);
+        assert!(split_chat(hidden, "A").unwrap().1.contains("## Not a list"));
+    }
+
+    #[test]
+    fn deleted_ids_are_never_given_out_again() {
+        let mut list = parse("- [ ] Keep @id(1)\n- [ ] Top @id(42)\n");
+        assert!(list.delete(42));
+        let text = list.render();
+        assert!(text.contains("<!-- tinytasks-last-id 42 -->"), "{text}");
+        let mut list = parse(&text);
+        assert_eq!(list.add(new_task("New")), 43);
+        // Deleting a lower id doesn't need the mark to move.
+        list.delete(1);
+        assert_eq!(parse(&list.render()).add(new_task("Next")), 44);
+        // Deleting a whole list keeps the mark too, and the rest of the file byte for byte.
+        let text = "Intro\n\n- [ ] Personal @id(3)\n\n## Gone\n- [ ] Highest @id(9)\n";
+        let after = keep_id_mark_text(text, split_chat(text, "Gone").unwrap().0);
+        assert_eq!(after, "<!-- tinytasks-last-id 9 -->\nIntro\n\n- [ ] Personal @id(3)\n\n");
+        assert_eq!(parse(&after).add(new_task("New")), 10);
+        // An existing mark is updated in place, not duplicated.
+        let again = keep_id_mark_text(&format!("{after}## X\n- [ ] Higher @id(12)\n"), after.clone());
+        assert_eq!(again.matches("tinytasks-last-id").count(), 1);
+        assert!(again.contains("last-id 12"));
+    }
+
+    fn folder_test() -> (PathBuf, PathBuf, PathBuf) {
+        let dir = archive_test_folder();
+        let (from, to) = (dir.join("from"), dir.join("to"));
+        fs::create_dir_all(&from).unwrap();
+        fs::create_dir_all(&to).unwrap();
+        (dir, from, to)
+    }
+
+    #[test]
+    fn switching_folders_never_starts_empty_when_the_list_cant_be_read() {
+        let (dir, from, to) = folder_test();
+        let setting = dir.join("file");
+        let old = from.join("tasks.md");
+        // A chosen file that's gone (sync app offline): no switch, nothing written.
+        assert!(use_folder_in(&old, true, &to, &setting).is_err());
+        assert!(!to.join("tasks.md").exists() && !setting.exists());
+        // Not UTF-8: same.
+        fs::write(&old, [0xff, 0xfe, 0x00, b'x']).unwrap();
+        assert!(use_folder_in(&old, true, &to, &setting).is_err());
+        assert!(!to.join("tasks.md").exists() && !setting.exists());
+        // A folder where the file should be (can't be read): same.
+        let blocked = from.join("blocked");
+        fs::create_dir_all(blocked.join("tasks.md")).unwrap();
+        assert!(use_folder_in(&blocked.join("tasks.md"), true, &to, &setting).is_err());
+        assert!(!setting.exists());
+        // An empty tasks.md put there on purpose: use it, and say the old list stays.
+        fs::write(to.join("tasks.md"), "").unwrap();
+        let msg = use_folder_in(&old, true, &to, &setting).unwrap();
+        assert!(msg.contains("couldn't be read"), "{msg}");
+        assert_eq!(fs::read_to_string(&setting).unwrap(), to.join("tasks.md").to_string_lossy());
+        assert_eq!(fs::read(&old).unwrap(), [0xff, 0xfe, 0x00, b'x']);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn switching_folders_moves_a_readable_list_or_uses_the_one_there() {
+        let (dir, from, to) = folder_test();
+        let setting = dir.join("file");
+        let old = from.join("tasks.md");
+        fs::write(&old, "- [ ] Mine @id(1)\n").unwrap();
+        let msg = use_folder_in(&old, true, &to, &setting).unwrap();
+        assert!(msg.starts_with("Moved your 1 tasks"), "{msg}");
+        assert_eq!(parse(&fs::read_to_string(to.join("tasks.md")).unwrap()).get(1).unwrap().title, "Mine");
+        // A folder that already has a list is used even if the current one can't be read.
+        let other = dir.join("other");
+        fs::create_dir_all(&other).unwrap();
+        fs::write(other.join("tasks.md"), "- [ ] Theirs @id(1)\n").unwrap();
+        let msg = use_folder_in(&from.join("missing.md"), true, &other, &setting).unwrap();
+        assert!(msg.starts_with("Using the list already in that folder (1 open)."), "{msg}");
+        assert_eq!(fs::read_to_string(&setting).unwrap(), other.join("tasks.md").to_string_lossy());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
     fn archive_test_folder() -> PathBuf {
         let dir = std::env::temp_dir().join(format!("tinytasks-archive-{}-{}", std::process::id(), SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));
         fs::create_dir(&dir).unwrap();
@@ -1549,7 +1858,8 @@ mod tests {
         fs::remove_file(dir.join("missing")).unwrap();
         if journal.exists() { recover_archive(&journal).unwrap(); }
         else { archive_chat_files(&active, &archive, &journal, text, "Ship").unwrap(); }
-        assert_eq!(read(&active).unwrap(), "");
+        // Id 1 was given out; the mark keeps it from being given out again.
+        assert_eq!(read(&active).unwrap(), "<!-- tinytasks-last-id 1 -->\n");
         assert_eq!(read(&archive).unwrap(), text);
         fs::remove_dir_all(dir).unwrap();
     }
@@ -1572,7 +1882,7 @@ mod tests {
         assert_eq!(read(&active).unwrap(), text);
         recover_archive(&journal).unwrap();
         assert_eq!(read(&archive).unwrap(), text);
-        assert_eq!(read(&active).unwrap(), "");
+        assert_eq!(read(&active).unwrap(), "<!-- tinytasks-last-id 1 -->\n");
         assert!(!journal.exists());
         fs::remove_dir_all(dir).unwrap();
     }
@@ -1590,17 +1900,11 @@ pub fn list_inventory(list: &List) -> Vec<serde_json::Value> {
 }
 fn empty_names(text:&str)->Result<Vec<String>,String>{
     // A broken checkbox must not let us archive apparent "notes" containing a task.
-    let (mut comment,mut fence)=(false,false);
-    for line in text.lines() {
-        let trimmed=line.trim_start();
-        let hidden=comment||fence||line.contains("<!--");
-        if !hidden && (trimmed.starts_with("- [")||trimmed.starts_with("* [")) && checkbox(line).is_none(){
+    let lines=split_lines(text);
+    for (i,piece) in pieces(&lines){
+        let trimmed=lines[i].trim_start();
+        if matches!(piece,Piece::Text) && (trimmed.starts_with("- [")||trimmed.starts_with("* [")) && checkbox(lines[i]).is_none(){
             return Err("A task-like line needs correction before empty lists can be archived.".into());
-        }
-        if !comment && trimmed.starts_with("```"){fence=!fence;}
-        if !fence {
-            if let Some(open)=line.rfind("<!--"){comment=!line[open..].contains("-->");}
-            else if line.contains("-->"){comment=false;}
         }
     }
     // Cleanup means no unfinished work, including children and duplicate sections.
@@ -1622,15 +1926,11 @@ fn archive_empty_list_files(p:&Path,archive:&Path,journal:&Path,text:&str)->Resu
     let names=empty_names(text)?;
     if same_file(&p,&archive){return Err("Active file cannot be archive.md".into());}
     if !names.is_empty(){
-        let mut active_after=String::new();let mut removed=String::new();let mut offset=0;
-        for s in sections(&text).into_iter().filter(|s|names.contains(&s.name)) {
-            active_after.push_str(&text[offset..s.start]);removed.push_str(&text[s.start..s.end]);offset=s.end;
-        }
-        active_after.push_str(&text[offset..]);
+        let (active_after,removed)=cut_sections(text,|n|names.iter().any(|x|x==n))?;
         let archive_before=read(&archive)?;let mut archive_after=archive_before.clone();
         if !archive_after.is_empty(){if !archive_after.ends_with('\n'){archive_after.push('\n');}archive_after.push('\n');}
         archive_after.push_str(&removed);
-        let active_after=reconcile_removed(&active_after)?;
+        let active_after=reconcile_removed(&keep_id_mark_text(text,active_after))?;
         let archive_after=archive_sources(text,&removed,&archive_after)?;
         let pending=ArchiveMove{active:p.into(),archive:archive.into(),active_before:text.into(),active_after,archive_before,archive_after};
         write(&journal,&serde_json::to_string(&pending).map_err(|e|e.to_string())?)?;recover_archive(&journal)?;

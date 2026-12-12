@@ -51,11 +51,19 @@ pub fn drag_to(app: AppHandle, window: WebviewWindow, dx: f64, dy: f64) -> Res<(
     Ok(())
 }
 
-/// Ends a drag: dropped on another sticky note, the dragged notes go on top of its stack.
+/// Whether letting go now would drop the dragged note on another one (the window saves first).
 #[tauri::command]
-pub fn drag_end(app: AppHandle, window: WebviewWindow) -> Res<bool> {
+pub fn drag_has_target(window: WebviewWindow) -> bool {
+    DRAGS.lock().ok().is_some_and(|m| m.get(window.label()).is_some_and(|d| d.1.is_some()))
+}
+
+/// Ends a drag: dropped on another sticky note, the dragged notes go on top of its stack. With
+/// `stack` false (the window couldn't save what was being typed), the note is only moved.
+#[tauri::command]
+pub fn drag_end(app: AppHandle, window: WebviewWindow, stack: Option<bool>) -> Res<bool> {
     let drag = DRAGS.lock().ok().and_then(|mut m| m.remove(window.label()));
     let _ = app.emit("stack-hover", "");
+    if stack == Some(false) { return Ok(false); }
     let Some((_, Some(target))) = drag else { return Ok(false) };
     let Some(onto) = app.get_webview_window(&target) else { return Ok(false) };
     stack_onto(&app, &window, &onto)?;

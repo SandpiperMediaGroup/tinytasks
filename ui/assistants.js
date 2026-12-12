@@ -44,7 +44,8 @@ window.tinyAssistants = (() => {
     list.replaceChildren();
 
     list.appendChild(row("assistant-row assistant-master", "Let AI assistants use your tasks",
-      access.on ? "Connected apps can read your tasks and add new ones." : "Off. No app can read or change your tasks.",
+      access.on ? "Connected apps can read your tasks and add new ones."
+        : access.problem ? `Off: ${access.problem} Turn it on or off to fix it.` : "Off. No app can read or change your tasks.",
       toggle("Let AI assistants use your tasks", access.on, async input => {
         try { await invoke("set_ai_access", { on: input.checked }); say(""); } catch (err) { say(String(err)); }
         redo();

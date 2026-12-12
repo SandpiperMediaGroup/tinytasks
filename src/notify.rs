@@ -89,6 +89,10 @@ fn start_menu_shortcut() -> windows::core::Result<bool> {
         // (freed by PROPVARIANT's Drop via PropVariantClear).
         let wide: Vec<u16> = AUMID.encode_utf16().chain(Some(0)).collect();
         let buf = CoTaskMemAlloc(wide.len() * 2) as *mut u16;
+        if buf.is_null() {
+            // Out of memory: report it rather than write through a null pointer.
+            return Err(windows::core::Error::from(windows::Win32::Foundation::E_OUTOFMEMORY));
+        }
         std::ptr::copy_nonoverlapping(wide.as_ptr(), buf, wide.len());
         let mut pv = PROPVARIANT::default();
         (*pv.Anonymous.Anonymous).vt = VT_LPWSTR;

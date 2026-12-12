@@ -278,6 +278,10 @@ module.exports = async (browser, installMock, url, errors) => {
     await page.waitForFunction(() => document.querySelector('#sidebar').hidden);
     await settings.locator('#show-sidebar').check();
     await page.waitForFunction(() => !document.querySelector('#sidebar').hidden);
+    // Open the main window at startup: on by default, saved on change.
+    assert.equal(await settings.locator('#open-at-start').isChecked(), true);
+    await settings.locator('#open-at-start').uncheck();
+    assert.equal(await settings.evaluate(() => testState.openAtStart), false);
     await settings.click('.settings-nav [data-section="agents"]');
     await settings.locator('#copy-mcp').click();
     assert.deepEqual(await settings.evaluate(() => JSON.parse(testClipboard)), { mcpServers: { tinytasks: { command: 'C:\\Program Files\\TinyTasks\\tinytasks.exe', args: ['mcp'] } } });

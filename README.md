@@ -92,8 +92,11 @@ Drag the empty header space to move the window.
   metadata, or action strip. The main completion circle sits at the left of the top strip;
   the title and description stay aligned with the note edge, including while editing. Drag the thin top edge to move a note; its quiet close button
   becomes clearer on hover or keyboard focus. Notes use normal window stacking, and edits sync with the list.
-  Close a note to dismiss it without deleting the task. Notes last for the current app session;
-  use the menu’s note action again to reopen one.
+  Close a note to dismiss it without deleting the task. Open notes come back when TinyTasks
+  starts again. Right-click **Stickies** in the sidebar to hide them all; an eye beside it shows
+  they're hidden, and clicking it brings them back. Hidden notes stay hidden after a restart.
+  To use TinyTasks as sticky notes only, turn off **Open the main window at startup** in
+  Settings › General; the tray icon, the Dock (macOS) or opening TinyTasks again brings it back.
 - **Task sticky notes are little squares** (220 × 220), smaller than TinyNotes' notes. Each
   shows the title, details, and subtasks while they fit, with the task row's list, due date, and
   priority along the bottom (click them as you would in the list). When a task doesn't fit, links and

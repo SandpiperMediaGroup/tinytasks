@@ -211,6 +211,15 @@ pub enum Place {
 
 /// Opens (or brings forward) the sticky window for a note.
 pub fn open(app: &AppHandle, path: &str, title: &str, place: Place) -> Res<()> {
+    open_window(app, path, title, place, true)
+}
+
+/// `show` false leaves a restored note out of sight until sticky notes are shown again.
+fn open_window(app: &AppHandle, path: &str, title: &str, place: Place, show: bool) -> Res<()> {
+    // Opening a sticky note while they're hidden brings them all back out.
+    if show && !matches!(place, Place::Saved(_)) && crate::startup::stickies_hidden() {
+        let _ = crate::arrange::set_stickies_visible(app.clone(), true);
+    }
     if let Some(window) = window_for(app, path) {
         window.unminimize().map_err(|e| e.to_string())?;
         window.show().map_err(|e| e.to_string())?;
@@ -267,7 +276,7 @@ pub fn open(app: &AppHandle, path: &str, title: &str, place: Place) -> Res<()> {
             if on_screen { let _ = window.set_position(PhysicalPosition::new(e.x, e.y)); }
         }
     }
-    window.show().map_err(|e| e.to_string())?;
+    if show { window.show().map_err(|e| e.to_string())?; }
     if !restoring { let _ = window.set_focus(); }
     remember(&window);
     changed(app);
@@ -331,7 +340,8 @@ pub fn window_for(app: &AppHandle, path: &str) -> Option<WebviewWindow> {
 
 /// Reopens the sticky notes that were open when the app last quit. `title` looks up a task's
 /// title, or None if the task is gone (then it's forgotten).
-pub fn restore(app: &AppHandle, title: impl Fn(&str) -> Option<String>) {
+/// With `show` false they come back hidden (they were hidden when the app quit).
+pub fn restore(app: &AppHandle, title: impl Fn(&str) -> Option<String>, show: bool) {
     for mut e in saved_list() {
         e.stack.retain(|p| title(p).is_some());
         // The front note is gone but others were stacked behind it: the nearest comes forward.
@@ -339,7 +349,7 @@ pub fn restore(app: &AppHandle, title: impl Fn(&str) -> Option<String>) {
             if let Some(next) = e.stack.pop() { forget(&e.path); e.path = next; }
         }
         match title(&e.path) {
-            Some(t) => { let _ = open(app, &e.path.clone(), &t, Place::Saved(e)); }
+            Some(t) => { let _ = open_window(app, &e.path.clone(), &t, Place::Saved(e), show); }
             None => forget(&e.path),
         }
     }

@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Settings — TinyTasks</title>
 <script src="themes.js"></script>
+<script src="scrollbars.js"></script>
 <link rel="stylesheet" href="style.css">
 <script src="titlebar.js" defer></script>
 </head>
@@ -27,7 +28,7 @@
         <label class="sidebar-setting"><input type="checkbox" id="show-sidebar"> Show sidebar</label>
         <p class="settings-description">Shows My Desk, Today, Upcoming, All, Completed, and Lists &amp; Chats. Enabling it expands a narrow task window. Drag the divider to resize the sidebar.</p>
         <label class="sidebar-setting"><input type="checkbox" id="show-tray"> <span id="show-tray-label">Show icon in the system tray</span></label>
-        <p class="settings-description" id="show-tray-description">Shows how many tasks are open. When it’s off, open TinyTasks again from the Start menu or your app launcher to bring the window back, and quit from the ☰ menu.</p>
+        <label class="sidebar-setting"><input type="checkbox" id="open-at-start"> Open the main window at startup</label>
       </section>
       <section id="appearance-page" class="settings-page" aria-labelledby="appearance-heading" hidden>
         <h2 id="appearance-heading">Appearance</h2>

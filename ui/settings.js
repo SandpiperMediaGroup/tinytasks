@@ -9,13 +9,19 @@ window.addEventListener("storage", e => { if (e.key === "sidebar" || e.key == nu
 if (/Mac/.test(navigator.platform)) {
   settings.classList.add("mac-titlebar");
   $("show-tray-label").textContent = "Show icon in the menu bar";
-  $("show-tray-description").textContent = "Shows how many tasks are open. When it’s off, click TinyTasks in the Dock to bring the window back.";
 }
 const trayInput = $("show-tray");
 invoke("get_show_tray").then(on => { trayInput.checked = on; }).catch(() => { trayInput.checked = true; });
 trayInput.onchange = async () => {
   try { await invoke("set_show_tray", { on: trayInput.checked }); }
   catch { trayInput.checked = !trayInput.checked; }
+};
+// Saved per computer, like the tray icon.
+const openAtStart = $("open-at-start");
+invoke("get_open_at_start").then(on => { openAtStart.checked = on; }).catch(() => { openAtStart.checked = true; });
+openAtStart.onchange = async () => {
+  try { await invoke("set_open_at_start", { on: openAtStart.checked }); }
+  catch { openAtStart.checked = !openAtStart.checked; }
 };
 for (const link of settings.querySelectorAll("[data-about-link]")) {
   link.onclick = async e => {

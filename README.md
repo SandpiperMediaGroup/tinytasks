@@ -207,7 +207,11 @@ configure Claude Desktop. For clients accepting the `mcpServers` JSON format:
 ```
 
 Agents get `add_tasks`, `list_tasks`, `update_task`, `complete_tasks`, `remove_tasks` and
-`get_desk`, `suggest_desk`, `set_desk`, plus `reorder_subtasks`. `set_desk` is an untimed
+`get_desk`, `suggest_desk`, `set_desk`, plus `reorder_subtasks`. When you ask, they can also see,
+open, move, arrange, stack and unstack your sticky notes (`list_stickies`, `open_sticky`,
+`move_sticky`, `arrange_stickies`, `stack_stickies`, `unstack_sticky`, `close_sticky`,
+`show_stickies`), so "put that on a sticky note" works from a chat. Those need TinyTasks running and
+start it quietly if it isn't. `set_desk` is an untimed
 suggestion shortcut; both desk-writing tools wait for user review. Tool access and remembering
 to use it are separate steps.
 Save the following in each agent's supported persistent memory or instructions (for example,

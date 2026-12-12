@@ -106,15 +106,15 @@ pub fn collapse_note(window: WebviewWindow, collapsed: bool, height: f64, min: O
     let e = |e: tauri::Error| e.to_string();
     if collapsed {
         let open_h = open_height.map(|h| (h * scale).round() as u32).unwrap_or(inner.height);
-        window.set_min_size(Some(tauri::LogicalSize::new(240.0, height))).map_err(e)?;
+        window.set_min_size(Some(tauri::LogicalSize::new(crate::stickies::MIN_WIDTH, height))).map_err(e)?;
         window.set_size(tauri::LogicalSize::new(width, height)).map_err(e)?;
         window.set_resizable(false).map_err(e)?;
         crate::stickies::set_collapsed(&window, Some(open_h));
     } else {
-        let min = min.unwrap_or(180.0);
+        let min = min.unwrap_or(crate::stickies::MIN_HEIGHT);
         crate::stickies::set_collapsed(&window, None);
         window.set_resizable(true).map_err(e)?;
-        window.set_min_size(Some(tauri::LogicalSize::new(240.0, min))).map_err(e)?;
+        window.set_min_size(Some(tauri::LogicalSize::new(crate::stickies::MIN_WIDTH, min))).map_err(e)?;
         window.set_size(tauri::LogicalSize::new(width, height.max(min))).map_err(e)?;
     }
     Ok(())

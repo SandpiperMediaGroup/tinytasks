@@ -15,9 +15,13 @@ use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, Webview
 
 pub type Res<T> = Result<T, String>;
 
-/// Default size of a sticky note, in logical pixels.
-pub const WIDTH: f64 = 340.0;
-pub const HEIGHT: f64 = 300.0;
+/// Default size of a sticky note, in logical pixels. Task stickies are small squares, like the
+/// little pads you buy at the store; TinyNotes' notes are the big ones.
+pub const WIDTH: f64 = 220.0;
+pub const HEIGHT: f64 = 220.0;
+/// Smallest size a sticky note can be resized to, in logical pixels.
+pub const MIN_WIDTH: f64 = 180.0;
+pub const MIN_HEIGHT: f64 = 140.0;
 /// Space between a sticky note and the new one made from it, in logical pixels.
 const GAP: f64 = 12.0;
 
@@ -224,7 +228,7 @@ pub fn open(app: &AppHandle, path: &str, title: &str, place: Place) -> Res<()> {
     let window = tauri::WebviewWindowBuilder::new(app, label, tauri::WebviewUrl::App(format!("index.html?task={}{fresh}", path.trim()).into()))
         .title(format!("{title} — TinyTasks"))
         .inner_size(WIDTH, HEIGHT)
-        .min_inner_size(240.0, 180.0)
+        .min_inner_size(MIN_WIDTH, MIN_HEIGHT)
         .decorations(false)
         .shadow(true)
         .visible(false)

@@ -316,7 +316,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     assert.equal(await note.locator('.body').isVisible(), true);
     assert.equal(await note.locator('.task .open-note').count(), 0);
     assert.equal(await note.locator('.meta').count(), 0);
-    assert.equal(await note.locator('.sub').isVisible(), false);
+    assert.equal(await note.locator('.note-root > .line .sub').count(), 0, 'the row details move to the bottom of the note');
     assert.equal(await note.locator('.subtasks-head').isVisible(), false);
     await note.locator('#note-handle').click({ position: { x: 90, y: 10 } });
     assert.ok(await note.evaluate(() => testState.calls.some(c => c.cmd === 'drag_start')));

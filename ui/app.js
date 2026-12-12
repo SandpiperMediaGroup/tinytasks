@@ -631,9 +631,12 @@ function renderNow() {
         // Overdue and Today read in the same red and orange as the due dates on rows.
         if (groupBy === "due" && g.k <= 1) toggle.dataset.when = g.k === 0 ? "late" : "today";
         const text = groupBy === "priority" && g.k !== 9 ? "" : g.label || "Personal";
-        // No count on group headers (screen readers still hear it in the label), and a real
-        // chevron that only fades in on hover; it turns only when the group opens or closes.
+        // The count shows only while the group is closed (screen readers always hear it in the
+        // label), and a real chevron fades in on hover; it turns only when the group opens or closes.
         toggle.append(text);
+        const count = Object.assign(document.createElement("span"), { className: "group-count", textContent: g.items.length.toLocaleString() });
+        count.setAttribute("aria-hidden", "true");
+        toggle.appendChild(count);
         const chevron = Object.assign(document.createElement("span"), { className: "group-chevron", innerHTML: '<svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>' });
         chevron.setAttribute("aria-hidden", "true");
         toggle.appendChild(chevron);

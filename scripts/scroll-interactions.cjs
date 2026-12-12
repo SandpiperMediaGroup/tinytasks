@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 
 module.exports = async (browser, installMock, url, errors) => {
-  const context = await browser.newContext({ viewport: { width: 1000, height: 520 } });
+  const context = await browser.newContext({ reducedMotion: 'no-preference', viewport: { width: 1000, height: 520 } });
   await context.addInitScript(installMock);
   const page = await context.newPage();
   page.on('pageerror', error => errors.push(error.message));

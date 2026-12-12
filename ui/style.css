@@ -217,6 +217,10 @@ body.resizing-sidebar, body.resizing-sidebar * { cursor: col-resize !important; 
 #sidebar .stickies-eye + .n { margin-left: 4px; }
 #sidebar nav button:hover, #sidebar nav button[aria-current="page"] { background: var(--bg-hover); }
 #sidebar nav button[aria-current="page"] { font-weight: 650; }
+/* A list row hovers as one piece, icon included, like TinyNotes' topic rows; its icon only darkens. */
+.sidebar-list:hover { background: var(--bg-hover); }
+#sidebar nav .sidebar-list > button:hover, #sidebar nav .sidebar-list > button[aria-current="page"] { background: none; }
+#sidebar nav .sidebar-list > .list-icon:hover { color: var(--ink); }
 #sidebar > .menu-sep { margin: 12px 0 7px; flex: none; }
 .sidebar-heading { display: flex; align-items: center; justify-content: space-between; color: var(--muted); padding-left: 8px; font-size: 11px; }
 .sidebar-heading .icon { width: 24px; height: 24px; display: grid; place-items: center; flex: none; padding: 0; }
@@ -915,6 +919,10 @@ body.stack-target::after { content: ""; position: fixed; inset: 0; border: 3px s
 .line, .icon, .menu button, #sidebar nav button, .sidebar-list, .group-head, .link-chip, .property-options button, .settings-actions button, #commands-list button {
   transition: background-color .12s ease, color .12s ease, border-color .12s ease;
 }
+/* A new theme fades its colors in (themes.js). */
+.theme-fading, .theme-fading *, .theme-fading *::before, .theme-fading *::after {
+  transition: background-color .24s ease, color .24s ease, border-color .24s ease, fill .24s ease, stroke .24s ease !important;
+}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
@@ -1081,3 +1089,25 @@ body.sticky-note[data-tint="5"] { --tint-bg: color-mix(in srgb, var(--note-bg) v
 .overlay-scrollbar:hover::before, .overlay-scrollbar.dragging::before { background: color-mix(in srgb, currentColor 50%, transparent); }
 .overlay-scrollbar.y:hover::before, .overlay-scrollbar.y.dragging::before { width: 8px; }
 .overlay-scrollbar.x:hover::before, .overlay-scrollbar.x.dragging::before { height: 8px; }
+
+/* ---- Press: something happens the moment the mouse goes down. Quick to press (60 ms), a little
+   slower to let go; no 3D. Uses `scale`, which adds to a button's own transform instead of replacing it. Buttons shrink a touch; rows only darken a step so text never moves.
+   A row doesn't darken while a button inside it is the thing being pressed. ---- */
+:is(.icon, #win-controls button, #sidebar-button, #app-menu, .stack-tab) { transition: background-color .12s ease, color .12s ease, border-color .12s ease, opacity .12s ease, scale .12s ease; }
+:is(.icon, #win-controls button, #sidebar-button, #app-menu, .stack-tab):active:not(:disabled) { scale: .92; transition-duration: .06s; }
+:is(#desk-accept, #desk-decline, .settings-actions button, .welcome-body button, #problem button, #release-download) { transition: background-color .12s ease, color .12s ease, border-color .12s ease, filter .12s ease, scale .12s ease; }
+:is(#desk-accept, #desk-decline, .settings-actions button, .welcome-body button, #problem button, #release-download):active:not(:disabled) { scale: .97; transition-duration: .06s; }
+.theme-card { transition: background-color .12s ease, scale .12s ease; }
+.theme-card:active { scale: .98; transition-duration: .06s; }
+:is(.menu button, #primary-nav > button, .settings-nav .nav-row, #commands-list button, .shortcut-guide summary,
+body:not(.sticky-note) .task > .line):active:not(:disabled):not(:has(:is(button, .check, [role="button"]):active)) {
+  background: color-mix(in srgb, var(--bg-hover), var(--ink) 7%);
+}
+.sidebar-list:has(> button:not(.list-icon):active) { background: color-mix(in srgb, var(--bg-hover), var(--ink) 7%); }
+/* Switches: the knob stretches toward where it's going while pressed. */
+.switch-track::after { transition: transform .15s, width .12s ease; }
+.switch:active input:not(:disabled) + .switch-track::after { width: 20px; transition-duration: .15s, .06s; }
+.switch:active input:checked:not(:disabled) + .switch-track::after { transform: translateX(10px); }
+@media (prefers-reduced-motion: reduce) {
+  :is(.icon, #win-controls button, #sidebar-button, #app-menu, .stack-tab), :is(#desk-accept, #desk-decline, .settings-actions button, .welcome-body button, #problem button, #release-download), .theme-card { scale: none !important; }
+}

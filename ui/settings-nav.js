@@ -17,7 +17,7 @@
       if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
       const page = document.getElementById(`${b.dataset.section}-page`);
       if (page) {
-        if (on && page.hidden && current !== null && shown) window.motion?.riseIn(page);
+        if (on && page.hidden && shown) window.motion?.riseIn(page);
         page.hidden = !on;
       }
     }

@@ -128,17 +128,16 @@ const ui = name => pathToFileURL(path.join(__dirname, '..', 'ui', name)).href;
         sidebar: getComputedStyle(document.querySelector('#sidebar')).backgroundImage + getComputedStyle(document.querySelector('#sidebar')).backgroundColor,
       };
     });
-    // Colors are read right after each theme change, so skip the fade.
-    await main.emulateMedia({ reducedMotion: 'reduce' });
-    await note.emulateMedia({ reducedMotion: 'reduce' });
     const failures = [];
     for (const theme of await main.evaluate(() => tinyThemes.catalog.map(t => t.id))) {
       for (const mode of ['light', 'dark']) {
         await main.evaluate(([t, m]) => { tinyThemes.select(t); tinyThemes.setMode(m); }, [theme, mode]);
+        await main.waitForFunction(() => !document.documentElement.classList.contains('theme-fading')); // colors fade in first
         const c = await colors(main);
         for (const [what, [fg, bg]] of c.page) if (ratio(fg, bg) < 4.5) failures.push(`${theme} ${mode} ${what} ${ratio(fg, bg).toFixed(2)}`);
         assert.equal(c.main, c.listBg, `${theme} ${mode}: the task list sits on its own surface`);
         await note.waitForFunction(([t, m]) => document.documentElement.dataset.theme === t && document.documentElement.dataset.scheme === m, [theme, mode]);
+        await note.waitForFunction(() => !document.documentElement.classList.contains('theme-fading'));
         const sticky = await note.evaluate(() => ({ strip: getComputedStyle(document.querySelector('#note-handle')).backgroundColor, body: getComputedStyle(document.body).backgroundImage + ' ' + getComputedStyle(document.body).backgroundColor,
           surface: getComputedStyle(document.documentElement).getPropertyValue('--note-surface').trim(),
           want: (() => { const el = document.createElement('i'); el.style.background = 'var(--note-strip)'; document.body.append(el); const c = getComputedStyle(el).backgroundColor; el.remove(); return c; })() }));

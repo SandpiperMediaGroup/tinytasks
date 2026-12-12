@@ -10,10 +10,13 @@ window.motion = (() => {
   // Remembers where each keyed element sits, runs `change` (which redraws them), then slides every
   // element that moved from its old place to its new one and fades in the ones that are new.
   // A nested element only moves by what it moved inside its parent, so nothing slides twice.
-  function flip(root, selector, key, change, { enter = true } = {}) {
+  // Long lists skip it: measuring thousands of rows would cost more than the glide is worth.
+  function flip(root, selector, key, change, { enter = true, limit = 400 } = {}) {
     if (!on() || !root || !root.isConnected) return change();
+    const old = root.querySelectorAll(selector);
+    if (old.length > limit) return change();
     const before = new Map();
-    for (const el of root.querySelectorAll(selector)) {
+    for (const el of old) {
       const r = el.getBoundingClientRect();
       if (r.height > 0) before.set(key(el), r.top);
     }
@@ -24,7 +27,8 @@ window.motion = (() => {
       const k = key(el), r = el.getBoundingClientRect();
       if (r.height === 0) continue;
       if (before.has(k)) moved.set(el, before.get(k) - r.top);
-      else if (enter && visible(r)) {
+      // Rows that already animate in on their own (like subtopics opening) keep their own motion.
+      else if (enter && visible(r) && !el.getAnimations().length) {
         el.animate([{ opacity: 0, transform: 'translateY(-3px)' }, { opacity: 1, transform: 'none' }], { duration: 160, easing: 'ease-out' });
       }
     }
@@ -49,15 +53,20 @@ window.motion = (() => {
     el.animate([{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], { duration: 160, easing: ease });
   }
 
-  // The sidebar showing or hiding: the content beside it glides over instead of jumping, and a
-  // sidebar that appears slides in from the left edge.
-  function sidebar(sidebarEl, contentEl, change) {
-    if (!on() || !sidebarEl || !contentEl) return change();
-    const wasHidden = sidebarEl.hidden, left = contentEl.getBoundingClientRect().left;
+  // Panes showing or hiding: the panes beside them glide over instead of jumping, and a sidebar
+  // that appears slides in from the left edge.
+  const shown = el => el.getClientRects().length > 0;
+  function sidebar(sidebarEl, panes, change) {
+    panes = [panes].flat().filter(Boolean);
+    if (!on() || !sidebarEl || !panes.length) return change();
+    const wasHidden = !shown(sidebarEl), lefts = panes.map(el => shown(el) ? el.getBoundingClientRect().left : null);
     const result = change();
-    const dx = left - contentEl.getBoundingClientRect().left;
-    if (Math.abs(dx) >= 1) contentEl.animate([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], { duration: 200, easing: ease });
-    if (wasHidden && !sidebarEl.hidden) {
+    panes.forEach((el, i) => {
+      if (lefts[i] == null || !shown(el)) return;
+      const dx = lefts[i] - el.getBoundingClientRect().left;
+      if (Math.abs(dx) >= 1) el.animate([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], { duration: 200, easing: ease });
+    });
+    if (wasHidden && shown(sidebarEl)) {
       sidebarEl.animate([{ opacity: 0, transform: 'translateX(-10px)' }, { opacity: 1, transform: 'none' }], { duration: 180, easing: ease });
     }
     return result;

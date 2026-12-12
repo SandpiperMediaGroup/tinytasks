@@ -1084,6 +1084,33 @@ function beginTaskDrag(event, line, task) {
 // While one is being edited, incoming changes wait so they don't wipe out what you're typing.
 let editingId = null;
 let finishEditing = null;
+// While a title or details box is open: takes in that task as it was just saved somewhere else.
+let syncEditing = null;
+
+/** The one stretch where `a` and `b` differ: `a` from `from` to `to` becomes `insert`. */
+function diffOne(a, b) {
+  const max = Math.min(a.length, b.length);
+  let p = 0;
+  while (p < max && a.charCodeAt(p) === b.charCodeAt(p)) p++;
+  let s = 0;
+  while (s < max - p && a.charCodeAt(a.length - 1 - s) === b.charCodeAt(b.length - 1 - s)) s++;
+  return { from: p, to: a.length - s, insert: b.slice(p, b.length - s) };
+}
+
+/** Both this window (`mine`) and somewhere else (`theirs`) changed the text both started from
+ * (`base`): the text with both changes, or null when they changed the same stretch. */
+function mergeText(base, mine, theirs) {
+  if (mine === base || theirs === mine) return theirs;
+  if (theirs === base) return mine;
+  const m = diffOne(base, mine), t = diffOne(base, theirs);
+  const sameSpot = t.from === t.to && m.from === m.to && t.from === m.from;
+  if (t.to <= m.from && !sameSpot) return mine.slice(0, t.from) + t.insert + mine.slice(t.to);
+  if (t.from >= m.to && !sameSpot) {
+    const shift = m.insert.length - (m.to - m.from);
+    return mine.slice(0, t.from + shift) + t.insert + mine.slice(t.to + shift);
+  }
+  return null;
+}
 // Runs once an edit is saved or cancelled (a sticky note waits for this before reloading).
 let afterEditing = [];
 function afterEdit() {
@@ -1147,6 +1174,23 @@ async function startEdit(li, t, field) {
   };
   const finish = save => savePromise || (savePromise = performFinish(save).finally(() => { savePromise = null; }));
   finishEditing = finish;
+  // The same task saved in another window (or by an agent) while this box is open: its newer text
+  // comes in here as it's saved, keeping the caret and anything typed. If both changed the same
+  // words, the typing stays and saving says the other version changed (nothing is replaced).
+  syncEditing = fresh => {
+    if (saving || editingId !== t.id || finishEditing !== finish || !fresh) return;
+    const theirs = fresh[field] ?? "", mine = input.value;
+    if (theirs === (t[field] ?? "")) { t = fresh; return; }
+    const merged = mergeText(t[field] ?? "", mine, theirs);
+    if (merged == null) return;
+    t = fresh;
+    if (merged === mine) return;
+    const d = diffOne(mine, merged), at = i => i <= d.from ? i : i >= d.to ? i + d.insert.length - (d.to - d.from) : d.from + d.insert.length;
+    const [a, b, dir] = [input.selectionStart, input.selectionEnd, input.selectionDirection];
+    input.value = merged;
+    input.setSelectionRange(at(a), at(b), dir);
+    fitEntry(input);
+  };
   input.onclick = (e) => e.stopPropagation();
   input.onkeydown = (e) => {
     if (e.isComposing || e.keyCode === 229) return;
@@ -1168,6 +1212,14 @@ function update(list) {
   tasks = list;
   lastJson = JSON.stringify(list);
   problem = "";
+  if (editingId != null && finishEditing && document.activeElement?.matches?.(".edit-title, .edit-details")) {
+    const fresh = list.find(t => t.id === editingId);
+    syncEditing?.(fresh);
+    // A box left open in a window that isn't in front, with nothing typed in it, closes so the
+    // whole task shows what changed.
+    const box = document.activeElement;
+    if (!document.hasFocus() && fresh && box.value === (box.classList.contains("edit-title") ? fresh.title : fresh.details)) finishEditing(false);
+  }
   if (editingId == null) render();
   if (questionFocus?.control) {
     const next=[...document.querySelectorAll('.question-card [data-control]')].find(el=>el.dataset.control===questionFocus.control);

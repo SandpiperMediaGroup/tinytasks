@@ -90,7 +90,7 @@ try {
 } catch {}
 let tasks = [];
 let lastJson = "";
-const desk = new DeskController({ invoke, refresh: () => refresh(), place, finishEditing: async () => editingId == null || await finishEditing?.(true) });
+const desk = new DeskController({ invoke, refresh: () => refresh(), place, finishEditing: async () => editingId == null || await finishEditing?.(true), count: () => tasksForView("desk").length });
 const questions = new QuestionController(invoke, notice);
 const childrenOf = (id) => tasks.filter(t => t.parent_id === id).sort((a, b) => a.position - b.position || a.id - b.id);
 let draggingSubtask = null;
@@ -569,11 +569,11 @@ function groupsOf(open) {
 }
 
 const VIEWS = {
-  all: { name: "Tasks", empty: "All clear.", show: (t) => t.done_at == null },
+  all: { name: "All Tasks", empty: "All clear.", show: (t) => t.done_at == null },
   desk: { name: "My Desk", empty: "Nothing on your desk.", show: (t) => t.done_at == null && t.mydesk },
   today: { name: "Today", empty: "Nothing due today.", show: t => t.done_at == null && t.due && daysUntil(t.due) <= 0 },
   upcoming: { name: "Upcoming", empty: "Nothing upcoming.", show: t => t.done_at == null && t.due && daysUntil(t.due) > 0 },
-  done: { name: "Completed", empty: "Nothing finished this week.", show: (t) => t.done_at != null },
+  done: { name: "All Completed", empty: "Nothing finished this week.", show: (t) => t.done_at != null },
   stickies: { name: "Stickies", empty: "Tasks you open as sticky notes show up here.", show: (t) => typeof stickyIds !== "undefined" && stickyIds.has(t.id) },
 };
 const tasksForView = (name) => name === "desk" && desk.state

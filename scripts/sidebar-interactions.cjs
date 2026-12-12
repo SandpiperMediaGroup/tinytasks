@@ -103,7 +103,7 @@ module.exports = async (browser, installMock, url, errors) => {
     };
     await drag('Billing launch', 'Later');
     assert.deepEqual(await names(), [...before.filter(n => n !== 'Billing launch'), 'Billing launch']);
-    assert.equal(await page.locator('#heading').innerText(), 'Tasks');
+    assert.equal(await page.locator('#heading').innerText(), 'All Tasks');
     const reordered = await names();
     await drag('Personal', 'Billing launch', true);
     assert.deepEqual(await names(), reordered);
@@ -154,7 +154,7 @@ module.exports = async (browser, installMock, url, errors) => {
     await page.evaluate(() => { testState.failLists = false; });
     await action('Home & studio', 'archive');
     await page.waitForFunction(() => !testState.tasks.some(t => t.chat === 'Home & studio'));
-    await page.waitForFunction(() => document.querySelector('#heading').textContent === 'Tasks');
+    await page.waitForFunction(() => document.querySelector('#heading').textContent === 'All Tasks');
     assert.equal(await row('Home & studio').count(), 0);
     assert.deepEqual(await page.evaluate(() => testState.archives[0].tasks.map(t => t.id)), [1, 10]);
     assert.equal(await page.locator('#notice').isVisible(), false);

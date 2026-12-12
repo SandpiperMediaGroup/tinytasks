@@ -48,7 +48,8 @@ module.exports = async (browser, installMock, url, errors) => {
     // Choosing another view fades the list in.
     await page.locator('#primary-nav button', { hasText: 'Today' }).click(); await settle();
     seen = await anims();
-    assert.ok(seen.some(a => a.id === 'main' && a.frames.includes('opacity')), 'a new view fades in');
+    assert.ok(seen.some(a => a.id === 'open' && a.frames.includes('opacity')), 'a new view fades in');
+    assert.ok(!seen.some(a => a.id === 'main' && a.frames.includes('opacity')), 'only the content fades, never the list background');
 
     // Hiding and showing the sidebar: the list glides over and the sidebar slides in.
     const shot = async name => { if (process.env.MOTION_SHOTS) { await page.waitForTimeout(80); await page.screenshot({ path: `${process.env.MOTION_SHOTS}/${name}.png` }); } };
@@ -61,6 +62,16 @@ module.exports = async (browser, installMock, url, errors) => {
     seen = await anims();
     assert.ok(seen.some(a => a.id === 'sidebar' && a.frames.includes('translateX')), 'the sidebar slides in');
 
+    // A closed group shows how many tasks it holds; an open one doesn't.
+    await page.locator('#primary-nav button', { hasText: 'All' }).click(); await settle();
+    {
+      const head = page.locator('.group-head').first(), count = head.locator('.group-count');
+      assert.equal(await count.isVisible(), false, 'an open group hides its count');
+      await head.click(); await settle();
+      assert.equal(await count.isVisible(), true, 'a closed group shows its count');
+      assert.match(await count.textContent(), /^\d+$/);
+      await head.click(); await settle(); await anims();
+    }
     // A list row hovers as one piece, icon included, like TinyNotes' topic rows.
     {
       const item = page.locator('#list-nav .sidebar-list[data-chat="Later"]');

@@ -1,4 +1,4 @@
-// The first-start guide, in its own window: a short welcome, pick a look, and let AI apps use
+// The first-start guide, in its own window: a short welcome and a note from Evan, pick a look, and let AI apps use
 // the tasks. It shows once per computer, and never to someone who already had a task list
 // when they updated (src/app.rs, first_start). Every step can be skipped.
 const { invoke } = window.__TAURI__.core;
@@ -10,7 +10,7 @@ function step(name) {
   for (const s of steps) $(`step-${s}`).hidden = s !== name;
   $("step-count").textContent = `Step ${steps.indexOf(name) + 1} of 3`;
   if (name === "ai") tinyAssistants.render($("assistants"), $("assistants-status"));
-  $(`step-${name}`).querySelector("button.primary")?.focus();
+  $(`step-${name}`).querySelector("button.primary")?.focus({ preventScroll: true });
 }
 const close = () => invoke("close_welcome").catch(() => {});
 tinyThemeCards($("appearance-modes"), $("themes"));
@@ -18,6 +18,12 @@ $("hello-next").onclick = () => step("look");
 $("look-next").onclick = () => step("ai");
 $("look-skip").onclick = () => step("ai");
 $("ai-done").onclick = close;
+$("send-feedback").onclick = async e => {
+  e.preventDefault();
+  $("feedback-error").hidden = true;
+  try { await invoke("open_about_link", { destination: "feedback" }); }
+  catch (err) { $("feedback-error").textContent = `Couldn't open the link: ${String(err)}`; $("feedback-error").hidden = false; }
+};
 $("copy-setup").onclick = async () => {
   try {
     const info = await invoke("app_info");

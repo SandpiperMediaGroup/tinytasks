@@ -588,7 +588,7 @@ function render() {
   desk.render(isDesk, tasks);
   $("group").hidden = isDesk;
   const open = noteId != null ? tasks.filter(t => t.id === noteId) : tasksForView(view).filter(t => selectedChat == null || t.chat === selectedChat);
-  if (noteId != null) $("note-complete").replaceChildren();
+  if (noteId != null) { $("note-complete").replaceChildren(); $("handle-title").textContent = tasks.find(t => t.id === noteId)?.title || ""; }
   const deskItems = new Map(isDesk ? desk.entries(tasks).map(item => [item.id, item]) : []);
   const groups = isDesk ? desk.sections(open, deskItems) : noteId != null ? [{ label: "", items: open }] : groupsOf(open);
   const completed = selectedChat != null && noteId == null && properties.completed

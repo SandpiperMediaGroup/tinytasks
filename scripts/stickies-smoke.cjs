@@ -177,6 +177,8 @@ function installMock() {
     await stack.goto(`${url}?task=1&stacked=1`);
     await stack.locator('.stack-tab').nth(1).waitFor();
     assert.deepEqual(await stack.locator('.stack-tab').allTextContents(), ['Write the email', 'Book the room'], 'every title shows, furthest first');
+    assert.ok(await stack.locator('#handle-title').isVisible(), 'the front task shows its title in its strip');
+    assert.notEqual((await stack.locator('#handle-title').textContent()).trim(), '', 'the front strip has a title');
     assert.deepEqual(await stack.evaluate(() => testState.calls.filter(c => c.cmd === 'collapse_note').pop().a), { collapsed: false, height: 360, min: 200 }, 'a restored stack keeps its size, with a taller minimum');
     const [tab, strip] = [await stack.locator('.stack-tab').last().boundingBox(), await stack.locator('#note-handle').boundingBox()];
     assert.ok(tab.y + tab.height <= strip.y + 9, 'strips sit above the front note');

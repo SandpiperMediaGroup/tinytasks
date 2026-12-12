@@ -95,7 +95,7 @@ Drag the empty header space to move the window.
   Close a note to dismiss it without deleting the task. Notes last for the current app session;
   use the menu’s note action again to reopen one.
 - **Task sticky notes are little squares** (220 × 220), smaller than TinyNotes' notes. Each
-  shows the title, details, and subtasks while they fit, with the task row's list, due date, time, and
+  shows the title, details, and subtasks while they fit, with the task row's list, due date, and
   priority along the bottom (click them as you would in the list). When a task doesn't fit, links and
   details fold to one line and the last subtasks into **+N more**; click that to grow the note. Resize a note to
   show more or less, and double-click its bottom-right corner to make it a little square again.

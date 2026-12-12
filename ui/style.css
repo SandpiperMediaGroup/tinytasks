@@ -1026,6 +1026,8 @@ body.stack-target::after { content: ""; position: fixed; inset: 0; border: 3px s
 #sticky-chips { position: fixed; left: 14px; right: 18px; bottom: 9px; z-index: 40; display: flex; gap: 8px; align-items: center; justify-content: space-between; }
 #sticky-chips:empty { display: none; }
 #sticky-chips .sub { display: flex; margin: 0; min-width: 0; }
+/* The added time stays in the list; on a note it says little. */
+#sticky-chips .time-sub { display: none !important; }
 #sticky-chips .prio:not([hidden]) { display: inline-block; margin-left: auto; }
 /* The task's progress already shows in the strip's check. */
 .sticky-note .subtask-count { display: none; }

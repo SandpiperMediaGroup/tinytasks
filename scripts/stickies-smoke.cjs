@@ -142,6 +142,7 @@ function installMock() {
     assert.equal(await busy.locator('#sticky-chips .chat').textContent(), 'Kitchen', 'the bottom is the row: list,');
     assert.equal(await busy.locator('#sticky-chips .due').innerText(), 'Today', 'due date,');
     assert.equal(await busy.locator('#sticky-chips .prio').textContent(), 'P1', 'and priority');
+    assert.equal(await busy.locator('#sticky-chips .time-sub').isVisible(), false, 'but not the added time');
     assert.equal(await busy.locator('.subtask-count:visible').count(), 0, 'no subtask count: the strip check shows progress');
     // They are the row's own controls.
     await busy.locator('#sticky-chips .prio').click();

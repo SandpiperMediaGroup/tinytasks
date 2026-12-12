@@ -90,6 +90,12 @@ Start a new chat or reload the client's tools after configuration. Verify that T
 are available and call `list_tasks`. Confirm it sees the intended existing list; a successful
 empty result alone does not establish that an existing shared list was found.
 
+When the user asks to put a task on a sticky note, or to look at or organize their sticky notes,
+use the sticky note tools: find or create the task, then `open_sticky`; `list_stickies`,
+`move_sticky`, `arrange_stickies`, `stack_stickies`, `unstack_sticky`, `close_sticky` and
+`show_stickies` do the rest. They work through the running app (starting it quietly if needed) and
+return the sticky notes as they are afterwards, in logical pixels. Don't use them unasked.
+
 Modern agents should discover all pages of `list_lists` and `list_tasks_page` before writing.
 Reuse tasks and destinations; use Personal (`destination_list: ""`) for isolated actions.
 Keep source conversation identity separate from list membership. `create_list` needs an explicit

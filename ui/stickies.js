@@ -90,12 +90,32 @@ if (noteId != null) {
   // A double-click on the strip rolls the note up to its title, and back.
   handle.addEventListener("dblclick", e => { if (!e.target.closest("button, .check, #note-complete")) toggleRolledUp(); });
   $("new-sticky").onclick = newSticky;
+  // The ⋯ on the strip: a row of colors, like Windows Sticky Notes (see app.js).
+  const closeColors = () => { $("sticky-menu").hidden = true; $("sticky-color")?.setAttribute("aria-expanded", "false"); };
+  $("sticky-color").onclick = e => {
+    e.stopPropagation();
+    const menu = $("sticky-menu");
+    if (!menu.hidden) return closeColors();
+    closeFloating();
+    markSwatches(menu, tasks.find(t => t.id === noteId)?.color);
+    menu.hidden = false;
+    const r = $("sticky-color").getBoundingClientRect();
+    menu.style.right = "auto";
+    menu.style.left = `${Math.max(4, Math.min(r.right - menu.offsetWidth, innerWidth - menu.offsetWidth - 4))}px`;
+    menu.style.top = `${r.bottom + 2}px`;
+    $("sticky-color").setAttribute("aria-expanded", "true");
+    menu.querySelector('[aria-checked="true"]')?.focus();
+  };
+  document.addEventListener("pointerdown", e => { if (!$("sticky-menu").hidden && !e.target.closest?.("#sticky-menu, #sticky-color")) closeColors(); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("sticky-menu").hidden) { closeColors(); $("sticky-color")?.focus(); } });
   $("copy-sticky").onclick = async () => {
     if (!await copyTasks([noteId])) return;
-    const b = $("copy-sticky");
+    // Copy is in the strip's ⋯: it says Copied for a moment, then the menu closes.
+    const b = $("copy-sticky"), label = b.querySelector("span");
     b.classList.add("done");
+    label.textContent = "Copied";
     clearTimeout(b.timer);
-    b.timer = setTimeout(() => b.classList.remove("done"), 1200);
+    b.timer = setTimeout(() => { closeColors(); b.classList.remove("done"); label.textContent = "Copy task"; }, 700);
   };
   // Double-click the bottom-right corner: back to the default size.
   $("size-reset").hidden = false;
@@ -157,6 +177,13 @@ function stickyTint(chat) {
   return h % 6;
 }
 
+/** A task's own sticky color as a CSS value, for its strip and preview inside someone else's stack. */
+function stickyTone(t) {
+  if (t?.color) return `var(--sticky-${t.color})`;
+  const tint = stickyTint(t?.chat);
+  return tint ? `color-mix(in srgb, var(--theme-note-bg) var(--tint-mix), var(--tint-${tint}))` : "var(--theme-note-bg)";
+}
+
 function fitSticky() {
   if (noteId == null || editingId != null) return;
   const body = document.body, root = document.querySelector(".note-root");
@@ -164,8 +191,10 @@ function fitSticky() {
   let chips = $("sticky-chips");
   if (!chips) { chips = Object.assign(document.createElement("div"), { id: "sticky-chips" }); body.append(chips); }
   if (!root || !t) { chips.replaceChildren(); return; }
-  const tint = stickyTint(t.chat);
+  // A picked color wins over the list's tint.
+  const tint = t.color ? 0 : stickyTint(t.chat);
   if (tint) body.dataset.tint = tint; else delete body.dataset.tint;
+  if (t.color) body.dataset.color = t.color; else delete body.dataset.color;
   const kids = childrenOf(t.id);
   if (kids.length && !t.details) root.querySelector(":scope > .details .body")?.classList.add("placeholder");
 
@@ -349,6 +378,8 @@ async function renderStack() {
     b.textContent = all.find(t => t.id === Number(id))?.title || "Task";
     b.title = "Click to bring to front. Right-click to unstack.";
     b.style.zIndex = String(i + 1);
+    // Each task keeps its own color in a stack.
+    b.style.setProperty("--tab-bg", stickyTone(all.find(t => t.id === Number(id))));
     b.addEventListener("pointerdown", tabDown);
     b.addEventListener("mouseenter", () => previewSoon(id));
     b.addEventListener("mouseleave", endPreview);
@@ -417,6 +448,7 @@ async function showPreview(id) {
   const t = all.find(t => t.id === Number(id));
   if (previewFor !== id || !t) return;
   const p = $("stack-preview");
+  p.style.setProperty("--tab-bg", stickyTone(t));
   p.querySelector("h2").textContent = t.title;
   const kids = kidsOf(all, t.id);
   p.querySelector(".preview-body").innerHTML = TinyClipboard.detailsHtml(t.details) +

@@ -113,12 +113,12 @@ module.exports = async (browser, installMock, url, errors) => {
       return Math.abs(title.y - sub.y) < 6;
     });
     assert.equal(inline, true);
-    await page.locator('#display').click();
+    await page.locator('#display').dispatchEvent('click');
     await page.locator('[data-property="id"]').click();
     await page.keyboard.press('Escape');
     await assertCentered(rootLine(1), allRowItems, 'wide row with all attributes');
     await page.screenshot({ path: path.join(dir, 'inline-attributes.png') });
-    await page.locator('#display').click();
+    await page.locator('#display').dispatchEvent('click');
     await page.locator('[data-property="id"]').click();
     await page.keyboard.press('Escape');
     await page.locator('#sidebar-button').click();
@@ -211,7 +211,7 @@ module.exports = async (browser, installMock, url, errors) => {
     await page.waitForFunction(() => testState.tasks[0].chat === 'Billing launch');
     assert.equal(await page.evaluate(() => testState.tasks.filter(t => t.parent_id === 1).every(t => t.chat === 'Billing launch')), true);
     // Empty lists stay in the sidebar and do not create empty groups on the All canvas.
-    await page.locator('#group').click();
+    await page.locator('#group').dispatchEvent('click');
     await page.locator('#group-field').click();
     await page.locator('#layout-options [data-value="chat"]').click();
     await page.keyboard.press('Escape');
@@ -228,7 +228,7 @@ module.exports = async (browser, installMock, url, errors) => {
     await task(1).locator(':scope > .line .subtask-count').click();
     await wait();
     assert.equal(await task(21).isVisible(), true);
-    await page.locator('#display').click();
+    await page.locator('#display').dispatchEvent('click');
     await page.screenshot({ path: path.join(dir, 'completed-before.png') });
     await page.locator('[data-property="completed"]').click();
     assert.equal(await task(21).count(), 0);

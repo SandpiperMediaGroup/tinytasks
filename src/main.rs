@@ -1,6 +1,7 @@
 // No console window for the release app (stdio still works when an agent launches `tinytasks mcp`).
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod agent_stickies;
 mod app;
 mod appicon;
 mod arrange;
@@ -23,6 +24,7 @@ mod notify;
 mod otherapps;
 mod selfupdate;
 mod trayicon;
+mod traypreview;
 mod updates;
 
 fn main() {

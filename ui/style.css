@@ -594,7 +594,9 @@ body.stack-target::after { content: ""; position: fixed; inset: 0; border: 3px s
 /* Rolled up: only the strip, with the task's title in it. */
 .sticky-note.collapsed { overflow: hidden; }
 .sticky-note.collapsed #note-handle { height: 28px; display: flex; align-items: center; }
-.sticky-note.collapsed #handle-title { display: block; padding: 0 56px 0 56px; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink); pointer-events: none; }
+/* In a stack, the front task's strip shows its title too, like the strips behind it. */
+body.stacked #note-handle { display: flex; align-items: center; }
+.sticky-note.collapsed #handle-title, body.stacked #handle-title { display: block; padding: 0 56px 0 56px; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink); pointer-events: none; }
 .sticky-note.collapsed #note-handle .handle-tools, .sticky-note.collapsed #new-sticky { top: 4px; }
 .sticky-note.collapsed #note-complete { top: 5px; }
 .sticky-note.collapsed #note-handle ~ :not(#note-handle) { display: none !important; }

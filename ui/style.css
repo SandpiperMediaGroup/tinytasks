@@ -999,3 +999,18 @@ body.stack-target::after { content: ""; position: fixed; inset: 0; border: 3px s
   .settings-nav .label { display: none; }
   .settings-window .settings-body { padding: 24px 22px 32px; }
 }
+
+/* ---- Scrollbars: thin, and hidden until a pane scrolls (scrollbars.js), like macOS overlay
+   scrollbars on Mac and Windows alike. The gutter keeps one width, so nothing moves when the
+   thumb shows or grows under the pointer. The thumb takes the color of the text around it. ---- */
+::-webkit-scrollbar { width: 10px; height: 10px; background: transparent; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-button { display: none; }
+::-webkit-scrollbar-thumb {
+  min-height: 32px; min-width: 32px; border-radius: 10px;
+  border: 3px solid transparent; background-clip: padding-box; background-color: transparent;
+}
+.is-scrolling::-webkit-scrollbar-thumb { background-color: color-mix(in srgb, currentColor 32%, transparent); }
+::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:active {
+  border-width: 2px; background-color: color-mix(in srgb, currentColor 48%, transparent);
+}

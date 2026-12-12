@@ -47,5 +47,11 @@ module.exports = async (browser, installMock, url, errors) => {
     after=await main.evaluate(el=>el.scrollTop);
     assert.ok(Math.abs(after-before)<2,'Deleting a task should preserve list scroll');
     console.log('PASS: context actions preserve scroll for property changes, moves, and deletions.');
+    // Scrollbars show only while a pane scrolls, then hide again.
+    assert.equal(await main.evaluate(el=>el.classList.contains('is-scrolling')),false,'scrollbar hidden when idle');
+    await main.evaluate(el=>{ el.scrollTop+=40; });
+    await page.waitForFunction(()=>document.querySelector('#main').classList.contains('is-scrolling'));
+    await page.waitForFunction(()=>!document.querySelector('#main').classList.contains('is-scrolling'),null,{timeout:3000});
+    console.log('PASS: the scrollbar shows while scrolling and hides after.');
   } finally { await context.close(); }
 };

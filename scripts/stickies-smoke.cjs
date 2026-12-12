@@ -292,24 +292,11 @@ function installMock() {
     await colored.locator('#sticky-menu .swatch[data-color=""]').click();
     await colored.waitForFunction(() => !document.body.dataset.color && !!document.body.dataset.tint);
     await colored.close();
-    // The main window: Color in a task's right-click (and ⋯) menu; the row itself looks the same.
+    // The task menu stays short: colors are only on the sticky note.
     const mainColors = await context.newPage();
-    mainColors.on('pageerror', e => errors.push(e.message));
-    await mainColors.setViewportSize({ width: 900, height: 640 });
     await mainColors.goto(url);
-    const row = mainColors.locator('.task[data-task-id="2"]');
-    await row.waitFor();
-    const rowBg = await row.evaluate(el => getComputedStyle(el).backgroundColor);
-    await row.locator(':scope > .line .title').click({ button: 'right' });
-    assert.equal(await mainColors.locator('#task-menu .color-row .swatch').count(), 7, 'the same color bar as on a sticky note');
-    await mainColors.waitForTimeout(250);
-    await mainColors.screenshot({ path: path.join(__dirname, '..', 'artifacts', 'sticky-colors', '03-task-menu.png') });
-    await mainColors.locator('#task-menu .swatch[data-color="pink"]').click();
-    await mainColors.waitForFunction(() => testState.tasks.find(t => t.id === 2).color === 'pink');
-    assert.ok(await mainColors.locator('#task-menu').isHidden());
-    assert.equal(await row.evaluate(el => getComputedStyle(el).backgroundColor), rowBg, 'the main window looks the same');
-    await row.locator(':scope > .line .more').click();
-    assert.equal(await mainColors.locator('#task-menu .swatch[aria-checked="true"]').getAttribute('data-color'), 'pink');
+    await mainColors.locator('.task[data-task-id="2"] > .line .title').click({ button: 'right' });
+    assert.equal(await mainColors.locator('#task-menu .swatch').count(), 0);
     await mainColors.close();
 
     console.log('PASS: sticky strip (+, mark, copy, close), little square fitting (chips, folding, +N more, grow), list tint, rich copy, roll-up, default size, own drag, stacks (strips, preview, menu, copy, unstack, bring forward), Stickies view, hide/show and eye, Copy All, colors.');

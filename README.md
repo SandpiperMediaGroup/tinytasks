@@ -103,8 +103,7 @@ Drag the empty header space to move the window.
   details fold to one line and the last subtasks into **+N more**; click that to grow the note. Resize a note to
   show more or less, and double-click any corner (or click **Show less**) to make it a little square again.
   Each list tints its notes with its own color. To pick a color yourself, click the **⋯** on a
-  sticky note's strip for a row of colors, like Windows Sticky Notes, or use **Color** in a task's
-  **⋯** or right-click menu. The task list looks the same whatever a task's color.
+  sticky note's strip for a row of colors, like Windows Sticky Notes. The task list looks the same whatever a task's color.
 - **Display properties** (the sliders at the top right) lets you show or hide ID, agent,
   chat, priority, due date, added/completed time, and a details preview. Choices are remembered.
   Hover the row’s action button for the full added date; completed tasks also show their completion date.

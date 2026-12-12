@@ -1629,7 +1629,6 @@ async function openTaskMenu(id, point = null) {
   set("set-prio", task.priority != null ? `Priority · P${task.priority}` : "Priority");
   set("open-link", "Open link", !task.link);
   set("delete", childrenOf(id).length ? "Delete task and subtasks" : "Delete task");
-  markSwatches(taskMenu, task.color);
   place(taskMenu, anchor);
   taskMenuId = id;
   actionReturnId = id;
@@ -1668,7 +1667,7 @@ taskMenu.onclick = async e => {
   focusTask(t.id);
 };
 // ---- sticky note colors ----
-// Like Windows Sticky Notes: a row of colors in a sticky note's ⋯, and Color in a task's menu. The
+// Like Windows Sticky Notes: a row of colors in a sticky note's ⋯ (kept out of the task menu). The
 // color is kept on the task's line as @color(purple); the main window shows tasks the same.
 const COLORS = [["", "Theme color"], ["yellow", "Yellow"], ["green", "Green"], ["pink", "Pink"], ["purple", "Purple"], ["blue", "Blue"], ["gray", "Gray"]];
 for (const box of document.querySelectorAll(".swatches")) {
@@ -1677,13 +1676,12 @@ for (const box of document.querySelectorAll(".swatches")) {
     const b = e.target.closest(".swatch");
     if (!b) return;
     e.stopPropagation();
-    const id = box.closest("#task-menu") ? taskMenuId : noteId;
+    const id = noteId;
     closeFloating();
     $("sticky-menu").hidden = true;
     const t = tasks.find(t => t.id === id);
     if (!t || (t.color || "") === b.dataset.color) return;
     await act("set_color", { id, color: b.dataset.color || null });
-    if (noteId == null) focusTask(id);
   };
 }
 function markSwatches(menu, color) {

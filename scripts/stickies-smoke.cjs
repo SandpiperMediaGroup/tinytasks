@@ -256,7 +256,7 @@ function installMock() {
     // The last sticky note closes: the view goes away and the list goes back to All.
     await main.evaluate(() => { testState.openStickies = []; testState.fire('stickies-changed'); });
     await main.waitForFunction(() => ![...document.querySelectorAll('#primary-nav .nav-label')].some(el => el.textContent === 'Stickies'));
-    assert.equal(await main.locator('#heading').textContent(), 'Tasks');
+    assert.equal(await main.locator('#heading').textContent(), 'All Tasks');
     // Copy All Sticky Notes, from the menu: reading order, each under its title.
     await main.evaluate(() => testState.fire('menu', 'stickies-copy'));
     await main.waitForFunction(() => testState.calls.some(c => c.cmd === 'copy_rich'));

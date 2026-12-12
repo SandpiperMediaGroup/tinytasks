@@ -38,6 +38,7 @@ pub fn run(background: bool) {
 
     builder
         .invoke_handler(tauri::generate_handler![
+            get_show_tray, set_show_tray,
             get_empty_list_cleanup, archive_empty_lists, get_task_questions, submit_question_response,
             list, add_task, edit_task, set_done, set_priority, set_due, set_desk, delete_task, open_link, open_detail_link, open_note,
             location, pick_folder, open_file, list_note, add_subtask, set_subtask_mode, reorder_subtasks, reorder_tasks, close_note, open_about_link,
@@ -86,6 +87,7 @@ pub fn run(background: bool) {
                     }
                 })
                 .build(app)?;
+            if !tray_wanted() { set_tray(app.handle(), false); }
 
             if !background {
                 show(app.handle());
@@ -152,6 +154,39 @@ pub fn show(app: &AppHandle) {
         let _ = w.show();
         let _ = w.set_focus();
     }
+}
+
+/// The tray icon can be turned off in Settings. Saved per computer as a marker file in
+/// `~/.tinytasks`, since the tray is built before any window could tell us.
+fn tray_off_file() -> std::path::PathBuf {
+    store::data_dir().join("tray-off")
+}
+
+fn tray_wanted() -> bool {
+    !tray_off_file().exists()
+}
+
+fn set_tray(app: &AppHandle, on: bool) {
+    if let Some(tray) = app.tray_by_id("main") { let _ = tray.set_visible(on); }
+}
+
+#[tauri::command]
+fn get_show_tray() -> bool {
+    tray_wanted()
+}
+
+/// With the tray off, the window still comes back by opening TinyTasks again (the second
+/// launch focuses this one), from the Dock on macOS, or by clicking a notification.
+#[tauri::command]
+fn set_show_tray(app: AppHandle, on: bool) -> Res<()> {
+    let file = tray_off_file();
+    if on {
+        if file.exists() { std::fs::remove_file(&file).map_err(|e| e.to_string())?; }
+    } else {
+        std::fs::write(&file, b"").map_err(|e| e.to_string())?;
+    }
+    set_tray(&app, on);
+    Ok(())
 }
 
 fn badge(count: usize) -> Image<'static> {

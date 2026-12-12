@@ -637,6 +637,7 @@ fn open_link(id: i64) -> Res<()> {
 fn open_about_link(destination: &str) -> Res<()> {
     let url = match destination {
         "source" => "https://github.com/SandpiperMediaGroup/tinytasks",
+        "license" => "https://tinytasks.dev/license/",
         "timecal" => "https://trytimecal.com",
         "releases" => crate::updates::RELEASES_URL,
         "agent-setup" => "https://github.com/SandpiperMediaGroup/tinytasks/blob/main/docs/agent-setup.md",

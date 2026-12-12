@@ -54,6 +54,7 @@ with tempfile.TemporaryDirectory(prefix='tinytasks-mcp-') as folder:
         request('initialize', dict(clientInfo=dict(name='codex-test'), protocolVersion='2025-06-18'))
         names = {t['name'] for t in request('tools/list', {})['tools']}
         assert {'reorder_subtasks', 'get_desk', 'suggest_desk', 'set_desk'} <= names
+        assert {'list_stickies', 'open_sticky', 'move_sticky', 'arrange_stickies', 'stack_stickies', 'unstack_sticky', 'close_sticky', 'show_stickies'} <= names
         assert 'review_desk' not in names  # only the user in the app can accept a proposal
         call('add_tasks', dict(tasks=[dict(title='Billing launch', details='Parent notes')], chat='Launch', link='https://example.com/chat', ordered=True))
         parent = listed()[0]['id']

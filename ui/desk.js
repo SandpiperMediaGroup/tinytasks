@@ -1,8 +1,10 @@
 // My Desk is one day's overlay on existing tasks. All writes go through the native
 // store; proposal IDs and dates keep a stale window from accepting a different plan.
 class DeskController {
-  constructor({ invoke, refresh, finishEditing, place }) {
+  constructor({ invoke, refresh, finishEditing, place, count }) {
     this.invoke = invoke;
+    // The sidebar's own count, so the badge never disagrees with it (no "0").
+    this.count = count;
     this.refresh = refresh;
     this.finishEditing = finishEditing;
     this.place = place;
@@ -109,7 +111,7 @@ class DeskController {
     const text = run?.status === "building" ? (this.state?.proposal ? "Building a replacement…" : "Building your day…") : run?.status === "failed" ? "Planning stopped" : run?.status === "interrupted" ? "Planning interrupted" : "";
     if (this.$("desk-planning-status")) this.$("desk-planning-status").textContent = text;
     const badge = document.querySelector('#primary-nav .desk-lamp')?.parentElement?.querySelector('.n');
-    if (badge) { badge.textContent = this.statusText() || String(this.state?.items?.length || 0); badge.classList.toggle('desk-review-badge', !!this.statusText()); }
+    if (badge) { badge.textContent = this.statusText() || String(this.count?.() || ""); badge.classList.toggle('desk-review-badge', !!this.statusText()); }
   }
   updateClock(force = false) {
     if (!this.active || !this.state) return;

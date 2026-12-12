@@ -1,13 +1,14 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Task list, Settings, and individual sticky notes",
+  "description": "Task list, Settings, individual sticky notes and the tray preview",
   "windows": [
     "main",
     "settings",
     "note-*",
     "basics",
-    "welcome"
+    "welcome",
+    "tray-preview"
   ],
   "permissions": [
     "core:default"

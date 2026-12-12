@@ -203,6 +203,11 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
       assert.deepEqual(errors, []);
       return;
     }
+    if (process.env.TITLE_INTERACTIONS_ONLY) {
+      await require('./title-interactions.cjs')(browser, installMock, url, errors);
+      assert.deepEqual(errors, []);
+      return;
+    }
     if (process.env.SIDEBAR_INTERACTIONS_ONLY) {
       await require('./sidebar-interactions.cjs')(browser, installMock, url, errors);
       assert.deepEqual(errors, []);
@@ -229,7 +234,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     assert.equal(await page.locator('.stamp').count(), 0);
     assert.match(await first.locator('.time').getAttribute('title'), /^Added /);
     assert.equal(await first.locator('.time-sub').getAttribute('title'), await first.locator('.time').getAttribute('title'));
-    await page.locator('#display').click();
+    await page.locator('#display').dispatchEvent('click');
     await page.locator('[data-property="priority"]').click();
     assert.equal(await first.locator('.line > .row-status > .prio').isVisible(), false);
     await page.locator('[data-property="id"]').click();
@@ -330,7 +335,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     await taskAction(page, first, 'open-note');
     assert.equal(await page.evaluate(() => testState.calls.filter(c => c.cmd === 'open_note' && c.args.id === 1).length), 1);
 
-    await page.locator('#display').click();
+    await page.locator('#display').dispatchEvent('click');
     await page.screenshot({ path: '/tmp/tinytasks-display.png' });
     await page.setViewportSize({ width: 280, height: 520 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
@@ -600,7 +605,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
       await layout.locator(`#layout-options [data-value="${value}"]`).click();
     };
     const roots = () => layout.locator('#open > section > ul > .task').evaluateAll(els => els.map(el => Number(el.dataset.taskId)));
-    await layout.locator('#group').click();
+    await layout.locator('#group').dispatchEvent('click');
     assert.equal(await layout.locator('#group-menu .layout-setting').count(), 2);
     assert.equal(await layout.locator('#group-menu select').count(), 0);
     await layout.locator('#group-field').focus();
@@ -649,7 +654,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     await layout.keyboard.press('Enter');
     const steps = () => layout.locator('.task[data-task-id="11"] .subtask').evaluateAll(els => els.map(el => Number(el.dataset.taskId)));
     assert.deepEqual(await steps(), [18, 17]);
-    await layout.locator('#group').click();
+    await layout.locator('#group').dispatchEvent('click');
     await chooseLayout('#order-field', 'name');
     assert.deepEqual(await steps(), [18, 17]);
     await layout.locator('#order-direction').click();
@@ -679,7 +684,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     assert.equal(await layout.locator('#group-field').getAttribute('data-value'), 'none');
     assert.equal(await layout.locator('#order-field').getAttribute('data-value'), 'completed');
     assert.deepEqual(await roots(), [16, 15]);
-    await layout.locator('#group').click();
+    await layout.locator('#group').dispatchEvent('click');
     await layout.locator('#order-field').click();
     assert.equal(await layout.locator('#layout-options [data-value="completed"]').getAttribute('aria-checked'), 'true');
     await layout.keyboard.press('Escape');
@@ -745,8 +750,10 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
         await windowsPage.evaluate(view => testState.menu(`view:${view}`), view);
         const geometry = await headerGeometry();
         // The header is the title bar here, with window buttons; at the 280px minimum a long
-        // view name may end in an ellipsis, but nothing overlaps.
-        if (width >= 360) assert.ok(geometry.titleWidth >= geometry.titleFullWidth, `Windows ${view} title is truncated at ${width}px`);
+        // view name may end in an ellipsis, but nothing overlaps. At 360px, "All Completed" may
+        // too while the grouping and display buttons still show in the narrow header.
+        const crowded = width < 520 && view === 'done' && await windowsPage.locator('#group').isVisible();
+        if (width >= 360 && !crowded) assert.ok(geometry.titleWidth >= geometry.titleFullWidth, `Windows ${view} title is truncated at ${width}px`);
         assert.ok(geometry.viewRight <= geometry.toolsLeft && geometry.toolsRight <= width, `Windows header controls overlap at ${width}px`);
       }
     }
@@ -767,6 +774,21 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
       // list, so at 720px a very long list name may end in an ellipsis; a wide window shows it whole.
       if (width >= 1120) assert.equal(geometry.titleWidth, geometry.titleFullWidth, 'A wide Windows window should show the whole list title');
     }
+    // A narrow header drops the grouping and display buttons so the title keeps its room, as in
+    // TinyNotes; the View menu still opens both.
+    for (const [width, shown] of [[420, false], [519, false], [520, true]]) {
+      await windowsPage.setViewportSize({ width, height: 620 });
+      assert.equal(await windowsPage.locator('#group').isVisible(), shown, `Grouping button at ${width}px`);
+      assert.equal(await windowsPage.locator('#display').isVisible(), shown, `Display button at ${width}px`);
+    }
+    await windowsPage.setViewportSize({ width: 420, height: 620 });
+    await windowsPage.evaluate(() => testState.menu('grouping'));
+    assert.equal(await windowsPage.locator('#group-menu').isVisible(), true);
+    await windowsPage.keyboard.press('Escape');
+    await windowsPage.evaluate(() => testState.menu('display'));
+    const displayBox = await windowsPage.locator('#display-menu').boundingBox();
+    assert.ok(displayBox && displayBox.x >= 0 && displayBox.x + displayBox.width <= 420, 'Display properties open inside a narrow window');
+    await windowsPage.keyboard.press('Escape');
     await windowsContext.close();
     const actionTask = actions.locator('.task[data-task-id="1"]');
     const actionLine = actionTask.locator(':scope > .line');
@@ -959,6 +981,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     await require('./desk-interactions.cjs')(browser, installMock, url, errors);
     await require('./scroll-interactions.cjs')(browser, installMock, url, errors);
     await require('./motion-interactions.cjs')(browser, installMock, url, errors);
+    await require('./title-interactions.cjs')(browser, installMock, url, errors);
     assert.deepEqual(errors, []);
     console.log('PASS: display/group persistence, editing and retry, notes, subtasks, My desk, drag/keyboard order, grouping and ordering in both directions, per-view layouts, preference migration, progress, compact alignment, hover/focus controls, narrow layout, themes, settings keyboard access, theme persistence and note syncing, shared task menus, context-click and keyboard actions, growing task/subtask entry, resizing, and composition handling.');
   } finally { await browser.close(); }

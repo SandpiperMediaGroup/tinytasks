@@ -65,9 +65,10 @@ module.exports = async (browser, installMock, url, errors) => {
     assert.ok(plus.every(offset => Math.abs(offset) <= .5), `New-list icon is off-center: ${plus}`);
     // New task at the top of the sidebar opens the entry; hover moves nothing and keeps the text's weight.
     const createNewLook = () => page.evaluate(() => { const b = document.getElementById('create-new'), r = b.getBoundingClientRect(), n = document.querySelector('#primary-nav button').getBoundingClientRect();
-      return [r.x, r.y, r.width, r.height, n.y, getComputedStyle(b).fontWeight, b.textContent.trim()]; });
+      return [r.x, r.y, r.width, r.height, n.y, getComputedStyle(b).fontWeight, b.textContent.trim(), getComputedStyle(b).cursor]; });
     const createNewBefore = await createNewLook();
     assert.equal(createNewBefore[6], 'New task');
+    assert.equal(createNewBefore[7], 'pointer');
     await page.hover('#create-new');
     assert.deepEqual(await createNewLook(), createNewBefore);
     // A press shrinks it a touch, like the apps' other buttons; the + doesn't turn.

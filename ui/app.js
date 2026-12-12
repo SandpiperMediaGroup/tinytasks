@@ -678,6 +678,7 @@ function render() {
     button.title = field === "none" ? (grouping ? "No grouping" : "No sorting") : `${directionLabel(field, reversed, grouping)}. Click to reverse.`;
     button.setAttribute("aria-label", `${grouping ? "Group" : "Task"} order: ${button.title}`);
   }
+  if (noteId != null && typeof fitSticky === "function") fitSticky();
   $("group").title = `Grouping: ${groupLabels[groupBy]}. Ordering: ${orderLabels[orderBy]}${orderBy === "none" ? "" : `, ${directionLabel(orderBy, orderDescending).toLowerCase()}`}.`;
   for (const b of document.querySelectorAll("[data-property]")) b.setAttribute("aria-pressed", properties[b.dataset.property]);
   renderSidebar();

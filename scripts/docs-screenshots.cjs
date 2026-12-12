@@ -88,7 +88,7 @@ async function addMacWindowControls(page) {
     await settings.screenshot({ animations: 'disabled', path: path.join(output, 'settings.png') });
     const note = await context.newPage();
     note.on('pageerror', error => errors.push(error.message));
-    await note.setViewportSize({ width: 420, height: 300 });
+    await note.setViewportSize({ width: 220, height: 220 });
     await note.goto(`${ui}?task=1`);
     await note.evaluate(() => { tinyThemes.select('solarized'); tinyThemes.setMode('light'); });
     await note.locator('.note-root').waitFor();

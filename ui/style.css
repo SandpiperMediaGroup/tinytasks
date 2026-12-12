@@ -554,8 +554,6 @@ body.sticky-note { background: var(--note-surface); }
 /* The per-app mark, so a TinyTasks sticky note and a TinyNotes one read as different apps on the
    desk: a folded note with a check, in the theme's accent, always showing. TinyNotes' would be
    the same note with lines of text. */
-#app-mark { display: flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin-right: 2px; color: var(--accent); opacity: .9; pointer-events: none; }
-#app-mark svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 #handle-title { display: none; }
 
 /* Stacks: the tasks behind the front one, as title strips above it. A thin edge along the top
@@ -591,7 +589,7 @@ body.stack-target::after { content: ""; position: fixed; inset: 0; border: 3px s
 /* Rolled up: only the strip, with the task's title in it. */
 .sticky-note.collapsed { overflow: hidden; }
 .sticky-note.collapsed #note-handle { height: 28px; display: flex; align-items: center; }
-.sticky-note.collapsed #handle-title { display: block; padding: 0 76px 0 56px; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink); pointer-events: none; }
+.sticky-note.collapsed #handle-title { display: block; padding: 0 56px 0 56px; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink); pointer-events: none; }
 .sticky-note.collapsed #note-handle .handle-tools, .sticky-note.collapsed #new-sticky { top: 4px; }
 .sticky-note.collapsed #note-complete { top: 5px; }
 .sticky-note.collapsed #note-handle ~ :not(#note-handle) { display: none !important; }
@@ -999,3 +997,49 @@ body.stack-target::after { content: ""; position: fixed; inset: 0; border: 3px s
   .settings-nav .label { display: none; }
   .settings-window .settings-body { padding: 24px 22px 32px; }
 }
+
+/* Little stickies. A task sticky is a small square (TinyNotes' notes are the big ones): the
+   title, a line of details, as many subtasks as fit, then "+N more", with chips at the bottom
+   for the due date, priority, progress and links. A bigger window shows more. */
+.sticky-note main { padding-top: 0; padding-bottom: 40px; }
+.sticky-note .note-root > .line { padding-top: 7px; padding-bottom: 0; }
+.sticky-note .note-root > .line .title { font-size: 14.5px; line-height: 1.3; font-weight: 600; }
+.sticky-note .note-root > .details > .details-inner > .details-pad { padding-top: 2px; padding-bottom: 0; }
+.sticky-note .note-root > .details .body { font-size: 12.5px; line-height: 1.4; color: var(--muted); }
+.sticky-note .note-root > .details .body.placeholder { display: none; }
+.sticky-note .note-root.editing > .details .body { display: block; }
+.sticky-note .note-root > .details .edit-details { line-height: 1.4; }
+.sticky-note.fold-links .note-root > .details .detail-links { display: none; }
+.sticky-note.fold-details .note-root:not(.editing) > .details .body { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+.sticky-note.fold-details .note-root:not(.editing) > .details .body > * { display: inline; margin: 0; }
+.sticky-note.fold-details .note-root:not(.editing) > .details .body > * + *::before { content: " "; }
+.sticky-note .note-root > .details .subtasks { margin: 5px 0 0 0; }
+.sticky-note .note-root > .details .subtask > .line { padding: 2.5px 0; gap: 7px; }
+.sticky-note .note-root > .details .subtask > .line > .check { width: 14px; height: 14px; border-width: 1.5px; }
+.sticky-note .note-root > .details .subtask > .line > .check svg { width: 11px; height: 11px; }
+.sticky-note .note-root > .details .subtask > .line .title { font-size: 12.5px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sticky-note .note-root > .details .subtask.done > .line .title { opacity: .65; }
+.sticky-note .note-root > .details .subtask .details { display: none; }
+.sticky-note .subtask.folded { display: none; }
+#sticky-more { all: unset; display: block; padding: 1px 0 0 21px; font-size: 11.5px; color: var(--muted); cursor: pointer; }
+#sticky-more:hover { color: var(--ink); text-decoration: underline; }
+#sticky-chips { position: fixed; left: 12px; right: 20px; bottom: 9px; z-index: 40; display: flex; gap: 4px; align-items: center; overflow: hidden; font-size: 11px; color: var(--soft); pointer-events: none; }
+#sticky-chips:empty { display: none; }
+#sticky-chips .chip { flex: none; display: inline-flex; gap: 3px; align-items: center; padding: 1.5px 6px; border-radius: 999px; white-space: nowrap; font-variant-numeric: tabular-nums; background: color-mix(in srgb, var(--ink) 8%, transparent); }
+#sticky-chips button.chip { all: unset; flex: none; display: inline-flex; gap: 3px; align-items: center; padding: 1.5px 6px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 8%, transparent); cursor: pointer; pointer-events: auto; }
+#sticky-chips button.chip:hover { background: color-mix(in srgb, var(--ink) 14%, transparent); }
+#sticky-chips svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+#sticky-chips [data-when="today"] { color: color-mix(in srgb, var(--danger) 85%, var(--ink)); }
+#sticky-chips [data-when="late"] { color: var(--danger); font-weight: 600; }
+#sticky-chips [data-p] { font-weight: 650; }
+#sticky-chips [data-p="0"] { color: var(--p0); } #sticky-chips [data-p="1"] { color: var(--p1); }
+#sticky-chips [data-p="2"] { color: var(--p2); } #sticky-chips [data-p="3"] { color: var(--p3); }
+.sticky-note.collapsed #sticky-chips { display: none; }
+/* Each list gets a tint mixed into the theme's sticky color; tasks without a list keep it as is. */
+body.sticky-note[data-tint] { --tint-mix: 48%; --bg: var(--tint-bg); background: var(--tint-bg); }
+html[data-scheme="dark"] body.sticky-note[data-tint] { --tint-mix: 82%; }
+body.sticky-note[data-tint="1"] { --tint-bg: color-mix(in srgb, var(--note-bg) var(--tint-mix), #ffc2cc); }
+body.sticky-note[data-tint="2"] { --tint-bg: color-mix(in srgb, var(--note-bg) var(--tint-mix), #b5d8fb); }
+body.sticky-note[data-tint="3"] { --tint-bg: color-mix(in srgb, var(--note-bg) var(--tint-mix), #c4ebaa); }
+body.sticky-note[data-tint="4"] { --tint-bg: color-mix(in srgb, var(--note-bg) var(--tint-mix), #d8c8fb); }
+body.sticky-note[data-tint="5"] { --tint-bg: color-mix(in srgb, var(--note-bg) var(--tint-mix), #ffcfa6); }

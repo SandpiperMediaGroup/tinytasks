@@ -94,6 +94,12 @@ Drag the empty header space to move the window.
   becomes clearer on hover or keyboard focus. Notes use normal window stacking, and edits sync with the list.
   Close a note to dismiss it without deleting the task. Notes last for the current app session;
   use the menu’s note action again to reopen one.
+- **Task sticky notes are little squares** (220 × 220), smaller than TinyNotes' notes. Each
+  shows the title, details, and subtasks while they fit, with chips at the bottom for the due date,
+  priority, subtask progress, and links. When a task doesn't fit, links fold into a chip, details into
+  one line, and the last subtasks into **+N more**; click that to grow the note. Resize a note to
+  show more or less, and double-click its bottom-right corner to make it a little square again.
+  Each list tints its notes with its own color.
 - **Display properties** (the sliders at the top right) lets you show or hide ID, agent,
   chat, priority, due date, added/completed time, and a details preview. Choices are remembered.
   Hover the row’s action button for the full added date; completed tasks also show their completion date.

@@ -5,7 +5,7 @@
 // Loaded after app.js and shares its globals (noteId, tasks, invoke, notice, startEdit, ...).
 // No keyboard shortcuts are added here.
 
-const STICKY = { WIDTH: 340, HEIGHT: 300, MIN: 180, STRIP: 28, TAB: 30 };
+const STICKY = { WIDTH: 220, HEIGHT: 220, MIN: 140, STRIP: 28, TAB: 30 };
 const stickyParams = new URLSearchParams(location.search);
 let stickyStack = [];   // tasks stacked behind the front one, furthest first (ids as text)
 let stickyOpenHeight = 0;
@@ -82,6 +82,10 @@ if (noteId != null) {
     const extra = stickyStack.length * STICKY.TAB;
     invoke("collapse_note", { collapsed: false, height: STICKY.HEIGHT + extra, min: STICKY.MIN + extra, width: STICKY.WIDTH }).catch(() => {});
   });
+  addEventListener("resize", () => fitSticky());
+  // app.js may have drawn the task before this file loaded.
+  queueMicrotask(() => fitSticky());
+  document.fonts?.ready.then(() => fitSticky());
   // Right-click a strip (the front note's or one behind) to unstack that task, copy the stack,
   // or unstack all of it. The menu opens above the strips.
   for (const el of [handle, $("stack-tabs")]) el.addEventListener("contextmenu", e => {
@@ -113,6 +117,100 @@ if (noteId != null) {
   // Keep the address plain, so a reload doesn't replay the slide or the title edit.
   if (stickyParams.has("swap") || stickyParams.has("fresh") || stickyParams.has("collapsed")) history.replaceState(null, "", `?task=${noteId}`);
   loadStack(false);
+}
+
+// ---- little stickies: fitting a task into a small square ----
+// The sticky shows the title, the details, links and subtasks while they fit. When they don't,
+// links fold into a chip, details into one line, and the last subtasks into "+N more". Resizing
+// the window shows more or less; "+N more" or the links chip grows it to fit everything.
+
+const STICKY_ICONS = {
+  due: '<svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>',
+  done: '<svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
+  link: '<svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>',
+};
+
+/** A list's tint: 0 keeps the theme's sticky color, 1 to 5 mix in a color. Tasks without a list keep it. */
+function stickyTint(chat) {
+  if (!chat) return 0;
+  let h = 0;
+  for (const c of chat) h = (h * 31 + c.codePointAt(0)) >>> 0;
+  return h % 6;
+}
+
+function stickyChip(cls, html, title) {
+  const el = document.createElement(cls === "button" ? "button" : "span");
+  el.className = "chip";
+  el.innerHTML = html;
+  if (title) el.title = title;
+  return el;
+}
+
+function fitSticky() {
+  if (noteId == null || editingId != null) return;
+  const body = document.body, root = document.querySelector(".note-root");
+  const t = tasks.find(x => x.id === noteId);
+  let chips = $("sticky-chips");
+  if (!chips) { chips = Object.assign(document.createElement("div"), { id: "sticky-chips" }); body.append(chips); }
+  if (!root || !t) { chips.replaceChildren(); return; }
+  const tint = stickyTint(t.chat);
+  if (tint) body.dataset.tint = tint; else delete body.dataset.tint;
+  const kids = childrenOf(t.id);
+  if (kids.length && !t.details) root.querySelector(":scope > .details .body")?.classList.add("placeholder");
+
+  // Start unfolded, then fold step by step until the task fits above the chips.
+  body.classList.remove("fold-links", "fold-details");
+  $("sticky-more")?.remove();
+  const subs = [...root.querySelectorAll(":scope > .details .subtask")];
+  for (const s of subs) s.classList.remove("folded");
+  const links = root.querySelector(":scope > .details .detail-links");
+  const hasLinks = !!links && !links.hidden && links.childElementCount > 0;
+  const chipList = [];
+  if (t.due && !t.done_at) {
+    const n = daysUntil(t.due);
+    const due = stickyChip("span", STICKY_ICONS.due + `<span>${dueText(t.due)}</span>`, `Due ${dueLong(t.due)}`);
+    if (n <= 0) due.dataset.when = n < 0 ? "late" : "today";
+    chipList.push(due);
+  }
+  if (t.priority != null) { const p = stickyChip("span", `P${t.priority}`, `Priority ${t.priority}`); p.dataset.p = t.priority; chipList.push(p); }
+  if (kids.length) chipList.push(stickyChip("span", STICKY_ICONS.done + `${kids.filter(k => k.done_at != null).length}/${kids.length}`, `${kids.filter(k => k.done_at != null).length} of ${kids.length} subtasks done`));
+  const linkChip = hasLinks ? stickyChip("button", STICKY_ICONS.link + links.childElementCount, "Show links") : null;
+  if (linkChip) { linkChip.hidden = true; linkChip.onclick = e => { e.stopPropagation(); growSticky(); }; chipList.push(linkChip); }
+  chips.replaceChildren(...chipList);
+
+  if (body.classList.contains("collapsed")) return;
+  const limit = () => (chips.childElementCount ? chips.getBoundingClientRect().top : innerHeight) - 6;
+  const bottom = () => root.getBoundingClientRect().bottom;
+  if (bottom() > limit() && hasLinks) { body.classList.add("fold-links"); linkChip.hidden = false; }
+  if (bottom() > limit()) body.classList.add("fold-details");
+  if (bottom() <= limit()) return;
+  const more = Object.assign(document.createElement("button"), { id: "sticky-more", type: "button" });
+  more.onclick = e => { e.stopPropagation(); growSticky(); };
+  root.querySelector(":scope > .details .subtask-list")?.after(more);
+  let hidden = 0;
+  for (const s of subs.slice().reverse()) {
+    if (bottom() <= limit()) break;
+    s.classList.add("folded");
+    hidden++;
+    more.textContent = `+${hidden} more`;
+  }
+  if (!hidden) more.remove();
+  more.title = "Make the sticky note big enough to show everything";
+}
+
+/** Grows the window until the whole task shows (up to most of the screen). */
+function growSticky() {
+  const body = document.body, root = document.querySelector(".note-root");
+  if (!root) return;
+  body.classList.remove("fold-links", "fold-details");
+  for (const s of root.querySelectorAll(".subtask.folded")) s.classList.remove("folded");
+  $("sticky-more")?.remove();
+  const chips = $("sticky-chips");
+  const limit = (chips?.childElementCount ? chips.getBoundingClientRect().top : innerHeight) - 6;
+  const need = Math.ceil(root.getBoundingClientRect().bottom - limit);
+  if (need <= 0) { fitSticky(); return; }
+  const height = Math.min(innerHeight + need + 4, Math.max(600, Math.round(screen.availHeight * 0.8)));
+  invoke("collapse_note", { collapsed: false, height, min: STICKY.MIN + stickyStack.length * STICKY.TAB }).catch(() => {});
 }
 
 /** Moves the sticky window with the pointer (our own drag, so dropping on another note can stack). */

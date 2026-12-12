@@ -791,6 +791,16 @@ body.stacked #note-handle { display: flex; align-items: center; }
   .own-titlebar #view-title, .own-titlebar #win-controls { margin-left: 2px; }
 }
 @media (max-width: 320px) { .own-titlebar #sidebar-button { display: none; } }
+/* When the header gets tight, grouping and display properties give their room to the title, as in
+   TinyNotes. Only the buttons go: View > Grouping and Ordering and Display Properties still open them. */
+@media (max-width: 519px) {
+  .own-titlebar > header #group, .own-titlebar > header #display { display: none; }
+  .own-titlebar > header .tools > .menu-wrap { margin-left: -2px; }
+}
+@media (max-width: 439px) {
+  .mac-titlebar > header #group, .mac-titlebar > header #display { display: none; }
+  .mac-titlebar > header .tools > .menu-wrap { margin-left: -2px; }
+}
 /* Settings and Basics get the same slim bar with only a close button. */
 .own-titlebar .settings-header { height: 40px; min-height: 40px; padding: 0 0 0 16px; }
 .own-titlebar .settings-header .spacer { flex: 1; align-self: stretch; }

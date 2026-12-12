@@ -4,6 +4,7 @@
 mod app;
 mod appicon;
 mod arrange;
+mod assistants;
 mod clipboard;
 mod layers;
 mod stacks;

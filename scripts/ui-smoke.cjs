@@ -80,6 +80,15 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
           }
           if (cmd === 'get_show_tray') return testState.showTray ?? true;
           if (cmd === 'set_show_tray') { testState.showTray = args.on; return null; }
+          if (cmd === 'ai_access') {
+            testState.assistants ??= { on: true, apps: [
+              { id: 'claude', name: 'Claude', found: true, status: 'off', after: 'Quit and reopen Claude to finish.' },
+              { id: 'codex', name: 'Codex', found: true, status: 'on', after: 'New Codex sessions will have it.' },
+              { id: 'cursor', name: 'Cursor', found: false, status: 'off', after: '' } ] };
+            return structuredClone(testState.assistants);
+          }
+          if (cmd === 'set_ai_access') { testState.assistants.on = args.on; return null; }
+          if (cmd === 'set_assistant') { testState.assistants.apps.find(a => a.id === args.id).status = args.on ? 'on' : 'off'; return null; }
           if (cmd === 'app_info') return { version: '0.1.0', mcp: { mcpServers: { tinytasks: { command: 'C:\\Program Files\\TinyTasks\\tinytasks.exe', args: ['mcp'] } } } };
           if (cmd === 'check_for_updates') {
             if (testState.failUpdate) throw new Error('Could not reach GitHub. Please try again.');
@@ -806,25 +815,32 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     const themeNote = await context.newPage();
     await themeNote.goto(`${url}?task=1`);
     assert.equal(await appearance.locator('.settings-window').isVisible(), true);
+    await appearance.click('.settings-nav [data-section="about"]');
     for (const destination of ['source', 'timecal']) {
       await appearance.locator(`[data-about-link="${destination}"]`).click();
       assert.equal(appearance.url(), settingsUrl, 'About links must open externally, not replace the task list');
       assert.equal(await appearance.evaluate(destination => window.testState.calls.some(call =>
         call.cmd === 'open_about_link' && call.args.destination === destination), destination), true);
     }
+    await appearance.click('.settings-nav [data-section="general"]');
     const trayBox = appearance.locator('#show-tray');
     assert.equal(await trayBox.isChecked(), true, 'The tray icon is on by default');
     await trayBox.click();
     assert.equal(await appearance.evaluate(() => testState.showTray), false, 'Turning the tray off must reach the app');
     await trayBox.click();
     assert.equal(await appearance.evaluate(() => testState.showTray), true);
-    assert.equal(await appearance.getByRole('radio').count(), 8);
+    await appearance.click('.settings-nav [data-section="appearance"]');
+    assert.equal(await appearance.getByRole('radio').count(), 15, '3 modes and 12 themes');
+    assert.equal(await appearance.locator('.theme-card:has-text("Snowfall") .theme-kind').textContent(), 'Holiday');
+    await appearance.click('.settings-nav [data-section="agents"]');
+    assert.equal(await appearance.locator('#assistants .assistant-apps .assistant-row').count(), 2, 'only AI apps found on this computer');
+    await appearance.click('.settings-nav [data-section="appearance"]');
     assert.equal(await appearance.getByRole('radio', { name: 'Auto', exact: true }).isChecked(), true);
     const selectTheme = async id => appearance.locator(`.theme-card:has(input[value="${id}"])`).click();
     const selectMode = async mode => appearance.locator(`.appearance-mode:has(input[value="${mode}"])`).click();
     for (const mode of ['light', 'dark']) {
       await selectMode(mode);
-      for (const id of ['parchment', 'solarized', 'paper', 'forest', 'midnight']) {
+      for (const id of await appearance.evaluate(() => tinyThemes.catalog.map(t => t.id))) {
         await selectTheme(id);
         assert.equal(await appearance.locator('html').getAttribute('data-theme'), id);
         assert.equal(await appearance.locator('html').getAttribute('data-scheme'), mode);
@@ -834,14 +850,14 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     }
     await selectTheme('solarized');
     await selectMode('light');
-    assert.equal(await appearance.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(253, 246, 227)');
+    assert.equal(await appearance.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(255, 251, 239)');
     await appearance.keyboard.press('Meta+w');
     assert.equal(await appearance.evaluate(() => testState.calls.some(c => c.cmd === 'close_settings')), true);
     await appearance.reload();
     assert.equal(await appearance.locator('html').getAttribute('data-theme'), 'solarized');
     assert.equal(await appearance.locator('html').getAttribute('data-appearance'), 'light');
     await appearance.emulateMedia({ colorScheme: 'dark' });
-    assert.equal(await appearance.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(253, 246, 227)');
+    assert.equal(await appearance.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(255, 251, 239)');
     await selectMode('dark');
     await appearance.locator('.settings-body').evaluate(el => { el.scrollTop = 0; });
     await appearance.screenshot({ path: '/tmp/tinytasks-theme-settings.png' });
@@ -857,9 +873,9 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     await selectTheme('midnight');
     await selectMode('auto');
     await appearance.emulateMedia({ colorScheme: 'light' });
-    await appearance.waitForFunction(() => getComputedStyle(document.body).backgroundColor === 'rgb(242, 241, 250)');
+    await appearance.waitForFunction(() => getComputedStyle(document.body).backgroundColor === 'rgb(253, 252, 255)');
     await appearance.emulateMedia({ colorScheme: 'dark' });
-    await appearance.waitForFunction(() => getComputedStyle(document.body).backgroundColor === 'rgb(27, 32, 50)');
+    await appearance.waitForFunction(() => getComputedStyle(document.body).backgroundColor === 'rgb(23, 28, 48)');
     assert.equal(await appearance.locator('html').getAttribute('data-theme'), 'midnight');
     for (const [legacy,theme,mode] of [['system','parchment','auto'],['parchment','parchment','light'],['solarized-light','solarized','light'],['solarized-dark','solarized','dark'],['paper','paper','light'],['forest','forest','dark'],['midnight','midnight','dark'],['unknown','parchment','auto']]) {
       await appearance.evaluate(legacy => { localStorage.removeItem('appearance'); localStorage.setItem('theme',legacy); },legacy);

@@ -101,7 +101,14 @@ module.exports = async (browser, installMock, url, errors) => {
     const settings = await context.newPage();
     settings.on('pageerror', e => errors.push(e.message));
     await settings.goto(new URL('settings.html#about', url).href);
-    await settings.waitForFunction(() => { const body = document.querySelector('.settings-body'); return body.scrollTop > 0 && document.getElementById('about').getBoundingClientRect().bottom <= innerHeight + 1; });
+    await settings.waitForSelector('#about-page:not([hidden])');
+    assert.equal(await settings.getAttribute('.settings-nav [data-section="about"]', 'aria-current'), 'page');
+    assert.equal(await settings.isHidden('#appearance-page'), true, 'one section at a time');
+    await settings.click('.settings-nav [data-section="agents"]');
+    assert.equal(await settings.isVisible('#assistants'), true);
+    await settings.focus('.settings-nav [data-section="agents"]');
+    await settings.keyboard.press('ArrowDown');
+    assert.equal(await settings.isVisible('#about-page'), true, 'arrow keys move through the sections');
     assert.equal(await settings.locator('#win-close').isVisible(), true);
     await settings.close();
     console.log('PASS: TinyNotes handoff: title bar and menus, All commands, toast, sidebar button, row ⋯ over the time, Settings sections.');

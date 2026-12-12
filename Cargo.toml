@@ -26,6 +26,8 @@ open = "5"
 tauri-plugin-snap-layout = "1"
 # Rich copy: HTML and text on the clipboard together (sticky notes into OneNote or Word).
 arboard = { version = "3", default-features = false }
+# AI access: add or remove TinyTasks in Codex's config.toml without losing comments.
+toml_edit = "0.25"
 
 [target.'cfg(windows)'.dependencies]
 tauri-winrt-notification = "0.8"

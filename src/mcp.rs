@@ -41,6 +41,7 @@ pub fn run() {
             }
             "ping" => Ok(json!({})),
             "tools/list" => Ok(json!({ "tools": tools() })),
+            "tools/call" if !crate::assistants::access_on() => Ok(text(crate::assistants::off_message(), true)),
             "tools/call" => Ok(call(&client, params)),
             _ => Err(json!({"code": -32601, "message": format!("method not found: {method}")})),
         };

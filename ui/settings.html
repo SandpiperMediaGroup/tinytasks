@@ -12,9 +12,39 @@
     <div class="settings-header" data-tauri-drag-region="deep">
       <h1 id="settings-title">Settings</h1>
     </div>
-    <div class="settings-body">
-      <details id="shortcut-guide" class="shortcut-guide">
-        <summary><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 12h.01M10 12h.01M14 12h.01M18 12h.01M7 15h10"/></svg><span>Keyboard shortcuts</span><svg class="guide-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></summary>
+    <div class="settings-layout">
+      <nav id="settings-nav" class="settings-nav" aria-label="Settings sections">
+        <button type="button" class="nav-row" data-section="general" aria-controls="general-page"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg></span><span class="label">General</span></button>
+        <button type="button" class="nav-row" data-section="appearance" aria-controls="appearance-page"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg></span><span class="label">Appearance</span></button>
+        <button type="button" class="nav-row" data-section="shortcuts" aria-controls="shortcuts-page"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 12h.01M10 12h.01M14 12h.01M18 12h.01M7 15h10"/></svg></span><span class="label">Keyboard shortcuts</span></button>
+        <button type="button" class="nav-row" data-section="agents" aria-controls="agents-page"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c.6 4.5 2.5 6.4 7 7-4.5.6-6.4 2.5-7 7-.6-4.5-2.5-6.4-7-7 4.5-.6 6.4-2.5 7-7z"/></svg></span><span class="label">Agents</span></button>
+        <button type="button" class="nav-row" data-section="about" aria-controls="about-page"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg></span><span class="label">About</span></button>
+      </nav>
+    <div class="settings-body" id="settings-body">
+      <section id="general-page" class="settings-page" aria-labelledby="general-heading" hidden>
+        <h2 id="general-heading">General</h2>
+        <h3 id="navigation-heading">Navigation</h3>
+        <label class="sidebar-setting"><input type="checkbox" id="show-sidebar"> Show sidebar</label>
+        <p class="settings-description">Shows My Desk, Today, Upcoming, All, Completed, and Lists &amp; Chats. Enabling it expands a narrow task window. Drag the divider to resize the sidebar.</p>
+        <label class="sidebar-setting"><input type="checkbox" id="show-tray"> <span id="show-tray-label">Show icon in the system tray</span></label>
+        <p class="settings-description" id="show-tray-description">Shows how many tasks are open. When it’s off, open TinyTasks again from the Start menu or your app launcher to bring the window back, and quit from the ☰ menu.</p>
+      </section>
+      <section id="appearance-page" class="settings-page" aria-labelledby="appearance-heading" hidden>
+        <h2 id="appearance-heading">Appearance</h2>
+        <h3 id="mode-heading">Mode</h3>
+        <p class="settings-description">Follow your computer or choose a mode.</p>
+        <div id="appearance-modes" role="radiogroup" aria-labelledby="mode-heading">
+          <label class="appearance-mode"><input type="radio" name="appearance" value="auto" aria-label="Auto"><span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg>Auto</span></label>
+          <label class="appearance-mode"><input type="radio" name="appearance" value="light" aria-label="Light"><span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>Light</span></label>
+          <label class="appearance-mode"><input type="radio" name="appearance" value="dark" aria-label="Dark"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14a8 8 0 0 1-10-10 8 8 0 1 0 10 10z"/></svg>Dark</span></label>
+        </div>
+        <h3 id="theme-heading">Theme colors</h3>
+        <p class="settings-description">Each theme has a light and a dark side, and its own app icon.</p>
+        <div id="themes" role="radiogroup" aria-labelledby="theme-heading"></div>
+        <p class="settings-footnote">Applies to your tasks and sticky notes on this computer. Saved automatically.</p>
+      </section>
+      <section id="shortcuts-page" class="settings-page" aria-labelledby="shortcuts-heading" hidden>
+        <h2 id="shortcuts-heading">Keyboard shortcuts</h2>
         <div class="shortcut-content">
           <h3>Getting around</h3>
           <dl class="shortcut-list">
@@ -49,31 +79,20 @@
           </dl>
           <p>For themes, use the arrow keys after focusing a palette. For other controls, use Tab, then Enter or Space.</p>
         </div>
-      </details>
-      <h2>Navigation</h2>
-      <label class="sidebar-setting"><input type="checkbox" id="show-sidebar"> Show sidebar</label>
-      <p class="settings-description">Shows My Desk, Today, Upcoming, All, Completed, and Lists &amp; Chats. Enabling it expands a narrow task window. Drag the divider to resize the sidebar.</p>
-      <label class="sidebar-setting"><input type="checkbox" id="show-tray"> <span id="show-tray-label">Show icon in the system tray</span></label>
-      <p class="settings-description" id="show-tray-description">Shows how many tasks are open. When it’s off, open TinyTasks again from the Start menu or your app launcher to bring the window back, and quit from the ☰ menu.</p>
-      <h2 id="appearance-heading">Appearance</h2>
-      <p class="settings-description">Follow your Mac or choose a mode.</p>
-      <div id="appearance-modes" role="radiogroup" aria-labelledby="appearance-heading">
-        <label class="appearance-mode"><input type="radio" name="appearance" value="auto" aria-label="Auto"><span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg>Auto</span></label>
-        <label class="appearance-mode"><input type="radio" name="appearance" value="light" aria-label="Light"><span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>Light</span></label>
-        <label class="appearance-mode"><input type="radio" name="appearance" value="dark" aria-label="Dark"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14a8 8 0 0 1-10-10 8 8 0 1 0 10 10z"/></svg>Dark</span></label>
-      </div>
-      <h2 id="theme-heading">Theme colors</h2>
-      <p class="settings-description">A little change of atmosphere.</p>
-      <div id="themes" role="radiogroup" aria-labelledby="theme-heading"></div>
-      <p class="settings-footnote">Applies to your tasks and sticky notes on this Mac. Saved automatically.</p>
-      <section id="mcp-settings" class="settings-section" aria-labelledby="mcp-heading">
-        <h2 id="mcp-heading">MCP server</h2>
-        <p class="settings-description">Connect your agent using stdio and this installation of TinyTasks.</p>
+      </section>
+      <section id="agents-page" class="settings-page" aria-labelledby="agents-heading" hidden>
+        <h2 id="agents-heading">Agents</h2>
+        <h3 id="assistants-heading">AI apps on this computer</h3>
+        <p class="settings-description">Let AI apps read your tasks and add new ones for you. Turning an app on adds TinyTasks to that app's own settings; your tasks stay on this computer. Turn off the top switch to stop every app at once.</p>
+        <div id="assistants" class="assistant-list" aria-labelledby="assistants-heading"></div>
+        <p id="assistants-status" role="status" hidden></p>
+        <h3 id="mcp-heading">Other apps</h3>
+        <p class="settings-description">For any other agent, add this MCP server (stdio) to its settings.</p>
         <pre id="mcp-config" tabindex="0" aria-label="MCP server configuration">Loading configuration…</pre>
         <div class="settings-actions"><button id="copy-mcp" disabled>Copy configuration</button><a href="https://github.com/SandpiperMediaGroup/tinytasks/blob/main/docs/agent-setup.md" data-about-link="agent-setup">Setup guide ↗</a></div>
         <p id="mcp-status" role="status" hidden></p>
       </section>
-      <section id="about" class="settings-about" aria-labelledby="about-heading">
+      <section id="about-page" class="settings-page settings-about" aria-labelledby="about-heading" hidden>
         <h2 id="about-heading">About TinyTasks</h2>
         <p id="installed-version">Loading version…</p>
         <div class="settings-actions"><button id="check-updates">Check for updates</button><button id="settings-download" hidden>View download ↗</button></div>
@@ -87,7 +106,11 @@
         <p id="about-error" role="status" hidden></p>
       </section>
     </div>
+    </div>
 
+<script src="settings-nav.js"></script>
+<script src="theme-cards.js"></script>
+<script src="assistants.js"></script>
 <script src="settings.js"></script>
 </body>
 </html>

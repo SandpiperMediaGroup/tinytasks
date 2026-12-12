@@ -84,7 +84,7 @@ async function addMacWindowControls(page) {
     await settings.setViewportSize({ width: 420, height: 900 });
     await settings.goto(pathToFileURL(path.resolve(__dirname, '../ui/settings.html')).href);
     await addMacWindowControls(settings);
-    await settings.evaluate(() => { tinyThemes.select('solarized'); tinyThemes.setMode('light'); });
+    await settings.evaluate(() => { tinyThemes.select('solarized'); tinyThemes.setMode('light'); settingsNav.show('appearance'); });
     await settings.screenshot({ animations: 'disabled', path: path.join(output, 'settings.png') });
     const note = await context.newPage();
     note.on('pageerror', error => errors.push(error.message));

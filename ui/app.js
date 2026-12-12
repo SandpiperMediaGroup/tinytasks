@@ -1241,6 +1241,7 @@ new ResizeObserver(() => {
   $("main").querySelectorAll("textarea").forEach(fitEntry);
 }).observe($("main"));
 $("add").onclick = () => openNewTask(false);
+$("create-new").onclick = () => openNewTask(false);
 function openNewTask(atEnd = false) {
   if (noteId != null || problem) return;
   if (view === "done") { view = "all"; store.set("view", view); useViewLayout(); render(); }

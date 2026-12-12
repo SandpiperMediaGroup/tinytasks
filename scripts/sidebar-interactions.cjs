@@ -63,6 +63,22 @@ module.exports = async (browser, installMock, url, errors) => {
       return [icon.x + icon.width / 2 - button.x - button.width / 2, icon.y + icon.height / 2 - button.y - button.height / 2];
     });
     assert.ok(plus.every(offset => Math.abs(offset) <= .5), `New-list icon is off-center: ${plus}`);
+    // New task at the top of the sidebar opens the entry; hover moves nothing and keeps the text's weight.
+    const createNewLook = () => page.evaluate(() => { const b = document.getElementById('create-new'), r = b.getBoundingClientRect(), n = document.querySelector('#primary-nav button').getBoundingClientRect();
+      return [r.x, r.y, r.width, r.height, n.y, getComputedStyle(b).fontWeight, b.textContent.trim(), getComputedStyle(b).cursor]; });
+    const createNewBefore = await createNewLook();
+    assert.equal(createNewBefore[6], 'New task');
+    assert.equal(createNewBefore[7], 'pointer');
+    await page.hover('#create-new');
+    assert.deepEqual(await createNewLook(), createNewBefore);
+    // A press shrinks it a touch, like the apps' other buttons; the + doesn't turn.
+    await page.mouse.down();
+    await page.waitForFunction(() => getComputedStyle(document.getElementById('create-new')).scale === '0.97');
+    assert.equal(await page.locator('#create-new .create-dot').evaluate(el => getComputedStyle(el).transform), 'none');
+    await page.mouse.up();
+
+    assert.equal(await page.locator('#new-title').isVisible(), true);
+    await page.locator('#new-title').press('Escape');
     const divider = page.locator('#sidebar-resizer');
     const oldWidth = await page.locator('#sidebar').evaluate(el => el.getBoundingClientRect().width);
     const bounds = await divider.boundingBox();

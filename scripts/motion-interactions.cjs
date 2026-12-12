@@ -61,6 +61,15 @@ module.exports = async (browser, installMock, url, errors) => {
     seen = await anims();
     assert.ok(seen.some(a => a.id === 'sidebar' && a.frames.includes('translateX')), 'the sidebar slides in');
 
+    // A list row hovers as one piece, icon included, like TinyNotes' topic rows.
+    {
+      const item = page.locator('#list-nav .sidebar-list[data-chat="Later"]');
+      await item.locator('button:not(.list-icon)').hover(); await settle();
+      const look = await item.evaluate(el => ({ row: getComputedStyle(el).backgroundColor, button: getComputedStyle(el.querySelector('button:not(.list-icon)')).backgroundColor, hover: (() => { const i = document.createElement('i'); i.style.background = 'var(--bg-hover)'; el.append(i); const c = getComputedStyle(i).backgroundColor; i.remove(); return c; })() }));
+      assert.equal(look.row, look.hover, 'the whole list row takes the hover color');
+      assert.equal(look.button, 'rgba(0, 0, 0, 0)', 'not just the name');
+      await page.mouse.move(0, 0);
+    }
     // Pressing a button: it shrinks a touch while the mouse is down.
     {
       const button = page.locator('#group'), box = await button.boundingBox();

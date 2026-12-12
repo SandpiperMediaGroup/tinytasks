@@ -217,6 +217,10 @@ body.resizing-sidebar, body.resizing-sidebar * { cursor: col-resize !important; 
 #sidebar .stickies-eye + .n { margin-left: 4px; }
 #sidebar nav button:hover, #sidebar nav button[aria-current="page"] { background: var(--bg-hover); }
 #sidebar nav button[aria-current="page"] { font-weight: 650; }
+/* A list row hovers as one piece, icon included, like TinyNotes' topic rows; its icon only darkens. */
+.sidebar-list:hover { background: var(--bg-hover); }
+#sidebar nav .sidebar-list > button:hover, #sidebar nav .sidebar-list > button[aria-current="page"] { background: none; }
+#sidebar nav .sidebar-list > .list-icon:hover { color: var(--ink); }
 #sidebar > .menu-sep { margin: 12px 0 7px; flex: none; }
 .sidebar-heading { display: flex; align-items: center; justify-content: space-between; color: var(--muted); padding-left: 8px; font-size: 11px; }
 .sidebar-heading .icon { width: 24px; height: 24px; display: grid; place-items: center; flex: none; padding: 0; }
@@ -1095,10 +1099,11 @@ body.sticky-note[data-tint="5"] { --tint-bg: color-mix(in srgb, var(--note-bg) v
 :is(#desk-accept, #desk-decline, .settings-actions button, .welcome-body button, #problem button, #release-download):active:not(:disabled) { scale: .97; transition-duration: .06s; }
 .theme-card { transition: background-color .12s ease, scale .12s ease; }
 .theme-card:active { scale: .98; transition-duration: .06s; }
-:is(.menu button, #sidebar nav button, .settings-nav .nav-row, #commands-list button, .shortcut-guide summary,
+:is(.menu button, #primary-nav > button, .settings-nav .nav-row, #commands-list button, .shortcut-guide summary,
 body:not(.sticky-note) .task > .line):active:not(:disabled):not(:has(:is(button, .check, [role="button"]):active)) {
   background: color-mix(in srgb, var(--bg-hover), var(--ink) 7%);
 }
+.sidebar-list:has(> button:not(.list-icon):active) { background: color-mix(in srgb, var(--bg-hover), var(--ink) 7%); }
 /* Switches: the knob stretches toward where it's going while pressed. */
 .switch-track::after { transition: transform .15s, width .12s ease; }
 .switch:active input:not(:disabled) + .switch-track::after { width: 20px; transition-duration: .15s, .06s; }

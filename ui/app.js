@@ -631,9 +631,12 @@ function renderNow() {
         // Overdue and Today read in the same red and orange as the due dates on rows.
         if (groupBy === "due" && g.k <= 1) toggle.dataset.when = g.k === 0 ? "late" : "today";
         const text = groupBy === "priority" && g.k !== 9 ? "" : g.label || "Personal";
-        // No count on group headers (screen readers still hear it in the label), and a real
-        // chevron that only fades in on hover; it turns only when the group opens or closes.
+        // The count shows only while the group is closed (screen readers always hear it in the
+        // label), and a real chevron fades in on hover; it turns only when the group opens or closes.
         toggle.append(text);
+        const count = Object.assign(document.createElement("span"), { className: "group-count", textContent: g.items.length.toLocaleString() });
+        count.setAttribute("aria-hidden", "true");
+        toggle.appendChild(count);
         const chevron = Object.assign(document.createElement("span"), { className: "group-chevron", innerHTML: '<svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>' });
         chevron.setAttribute("aria-hidden", "true");
         toggle.appendChild(chevron);
@@ -2068,11 +2071,12 @@ setInterval(() => { if (noteId == null && !document.hidden) refresh(); }, 15000)
 if (noteId == null) {
   const showRelease = status => {
     $("release-notice").hidden = !status?.update_available;
-    if (status?.update_available) $("release-download").textContent = `TinyTasks ${status.latest_version} is available · View download ↗`;
+    if (status?.update_available) $("release-download").textContent = `TinyTasks ${status.latest_version} is available · Update`;
   };
   const checkRelease = () => invoke("check_for_updates", { force: false }).then(showRelease).catch(() => {});
   listen("updates-changed", event => showRelease(event.payload));
-  $("release-download").onclick = () => invoke("open_about_link", { destination: "releases" }).catch(err => notice(String(err)));
+  // About in Settings downloads and installs it, or offers the download page.
+  $("release-download").onclick = () => invoke("open_settings", { section: "updates" }).catch(err => notice(String(err)));
   checkRelease();
   setInterval(checkRelease, 60 * 60 * 1000);
   window.addEventListener("focus", checkRelease);

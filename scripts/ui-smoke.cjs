@@ -97,6 +97,15 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
           if (cmd === 'set_ai_access') { testState.assistants.on = args.on; return null; }
           if (cmd === 'set_assistant') { testState.assistants.apps.find(a => a.id === args.id).status = args.on ? 'on' : 'off'; return null; }
           if (cmd === 'app_info') return { version: '0.1.0', mcp: { mcpServers: { tinytasks: { command: 'C:\\Program Files\\TinyTasks\\tinytasks.exe', args: ['mcp'] } } } };
+          if (cmd === 'other_apps') return [
+            { id: 'tinynotes', name: 'TinyNotes', line: 'Notes for you and your agents', installed: !!testState.tinynotesInstalled },
+            { id: 'timecal', name: 'TimeCal', line: 'Your calendar on a zoomable timeline', installed: false }];
+          if (cmd === 'open_other_app') { testState.openedApp = args.id; return null; }
+          if (cmd === 'install_update') {
+            listeners['update-progress']?.({ payload: { stage: 'downloading', percent: 40 } });
+            if (testState.installError) throw testState.installError;
+            return new Promise(() => {});
+          }
           if (cmd === 'check_for_updates') {
             if (testState.failUpdate) throw new Error('Could not reach GitHub. Please try again.');
             return structuredClone(testState.update);
@@ -902,7 +911,14 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     await themeNote.goto(`${url}?task=1`);
     assert.equal(await appearance.locator('.settings-window').isVisible(), true);
     await appearance.click('.settings-nav [data-section="about"]');
-    for (const destination of ['source', 'timecal']) {
+    // Our other apps: the other two, Download until installed, then Open.
+    assert.deepEqual(await appearance.$$eval('#other-apps b', b => b.map(x => x.textContent)), ['TinyNotes', 'TimeCal']);
+    assert.deepEqual(await appearance.$$eval('#other-apps button', b => b.map(x => x.textContent)), ['Download ↗', 'Download ↗']);
+    await appearance.click('#other-apps .tinynotes button');
+    assert.equal(await appearance.evaluate(() => testState.openedApp), 'tinynotes');
+    await appearance.evaluate(() => { testState.tinynotesInstalled = true; window.dispatchEvent(new Event('focus')); });
+    await appearance.waitForFunction(() => document.querySelector('#other-apps .tinynotes button').textContent === 'Open');
+    for (const destination of ['source']) {
       await appearance.locator(`[data-about-link="${destination}"]`).click();
       assert.equal(appearance.url(), settingsUrl, 'About links must open externally, not replace the task list');
       assert.equal(await appearance.evaluate(destination => window.testState.calls.some(call =>

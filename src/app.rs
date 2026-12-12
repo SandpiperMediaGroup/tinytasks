@@ -32,6 +32,7 @@ pub fn run(background: bool) {
             }
         }))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         // Hovering the header's own maximize button opens Windows 11's snap layouts, as with a
         // system title bar. It does nothing on macOS, Linux or Windows 10.
         .plugin(tauri_plugin_snap_layout::init().button_id("win-max").build());
@@ -43,7 +44,7 @@ pub fn run(background: bool) {
             get_show_tray, set_show_tray, crate::startup::get_open_at_start, crate::startup::set_open_at_start,
             get_empty_list_cleanup, archive_empty_lists, get_task_questions, submit_question_response,
             list, add_task, edit_task, set_done, set_priority, set_color, set_due, set_desk, delete_task, open_link, open_detail_link, open_note,
-            location, pick_folder, open_file, list_note, add_subtask, set_subtask_mode, reorder_subtasks, reorder_tasks, close_note, open_about_link,
+            location, pick_folder, open_file, list_note, add_subtask, set_subtask_mode, reorder_subtasks, reorder_tasks, close_note, open_about_link, crate::selfupdate::install_update, crate::otherapps::other_apps, crate::otherapps::open_other_app,
             open_settings, close_settings, open_basics, close_basics, list_chats, create_list, rename_list, archive_list, delete_list,
             ensure_sidebar_visible, app_info, check_for_updates, get_desk, review_desk, edit_desk_time, add_to_desk, set_work_hours, desk_haptic,
             crate::menu::sync_menu, crate::menu::show_app_menu, crate::menu::quit_app,
@@ -206,40 +207,59 @@ struct QuitWait { waiting: HashSet<String>, failed: Option<String> }
 /// If one couldn't save, the quit stops and that window comes forward with its text still in it.
 /// A window that never answers (hung) doesn't keep TinyTasks open forever.
 fn flush_then_quit(app: AppHandle) {
+    std::thread::spawn(move || match flush_all(&app, ("A TinyTasks window didn't confirm that its edits are saved. Quit anyway?", "Quit anyway")) {
+        Ok(()) => app.exit(0),
+        // Stay open: the next quit asks every window again.
+        Err(_) => QUIT_FLUSHED.store(false, std::sync::atomic::Ordering::SeqCst),
+    });
+}
+
+/// Asks every task window to save what was typed and waits for their answers. If one couldn't
+/// save, that window comes forward with its text still in it and this returns its label. Not on
+/// the main thread: the answers arrive there.
+fn flush_all(app: &AppHandle, unanswered: (&str, &str)) -> Result<(), String> {
     let waiting: HashSet<String> = app.webview_windows().into_keys().filter(|l| l == "main" || stickies::is_sticky(l)).collect();
     if let Ok(mut q) = QUIT_WAITING.lock() { *q = Some(QuitWait { waiting, failed: None }); }
     let _ = app.emit("flush-before-quit", ());
-    std::thread::spawn(move || {
-        let deadline = std::time::Instant::now() + Duration::from_secs(15);
-        loop {
-            std::thread::sleep(Duration::from_millis(50));
-            let state = QUIT_WAITING.lock().ok().and_then(|q| q.as_ref().map(|w| (w.waiting.is_empty(), w.failed.clone())));
-            let Some((done, failed)) = state else { return };
-            if let Some(label) = failed {
-                // Stay open: the next quit asks every window again.
-                if let Ok(mut q) = QUIT_WAITING.lock() { *q = None; }
-                QUIT_FLUSHED.store(false, std::sync::atomic::Ordering::SeqCst);
-                if let Some(w) = app.get_webview_window(&label) {
-                    let _ = w.unminimize();
-                    let _ = w.show();
-                    let _ = w.set_focus();
-                }
-                return;
+    let deadline = std::time::Instant::now() + Duration::from_secs(15);
+    loop {
+        std::thread::sleep(Duration::from_millis(50));
+        let state = QUIT_WAITING.lock().ok().and_then(|q| q.as_ref().map(|w| (w.waiting.is_empty(), w.failed.clone())));
+        let Some((done, failed)) = state else { return Ok(()) };
+        if let Some(label) = failed {
+            if let Ok(mut q) = QUIT_WAITING.lock() { *q = None; }
+            if let Some(w) = app.get_webview_window(&label) {
+                let _ = w.unminimize();
+                let _ = w.show();
+                let _ = w.set_focus();
             }
-            if done { break; }
-            if std::time::Instant::now() >= deadline {
-                // A window that never answered may still hold typing: don't quit over it unasked.
-                if let Ok(mut q) = QUIT_WAITING.lock() { *q = None; }
-                let label = state_waiting_label(&app);
-                if !confirm_unsaved(&app, &label, "A TinyTasks window didn't confirm that its edits are saved. Quit anyway?", "Quit anyway") {
-                    QUIT_FLUSHED.store(false, std::sync::atomic::Ordering::SeqCst);
-                    return;
-                }
-                break;
-            }
+            return Err(label);
         }
-        app.exit(0);
-    });
+        if done { break; }
+        if std::time::Instant::now() >= deadline {
+            // A window that never answered may still hold typing: don't go on over it unasked.
+            if let Ok(mut q) = QUIT_WAITING.lock() { *q = None; }
+            let label = state_waiting_label(app);
+            if !confirm_unsaved(app, &label, unanswered.0, unanswered.1) { return Err(label); }
+            return Ok(());
+        }
+    }
+    if let Ok(mut q) = QUIT_WAITING.lock() { *q = None; }
+    Ok(())
+}
+
+/// Before installing an update: every window saves what was typed, and the quit that follows
+/// doesn't ask again. Not on the main thread. If something can't be saved, nothing is installed.
+pub fn save_before_update(app: &AppHandle) -> Res<()> {
+    flush_all(app, ("A TinyTasks window didn't confirm that its edits are saved. Update anyway?", "Update anyway"))
+        .map_err(|_| "Some typing couldn't be saved, so TinyTasks didn't update. Save it and try again.".to_string())?;
+    QUIT_FLUSHED.store(true, std::sync::atomic::Ordering::SeqCst);
+    Ok(())
+}
+
+/// The update didn't install after all: quitting asks windows to save again.
+pub fn update_cancelled() {
+    QUIT_FLUSHED.store(false, std::sync::atomic::Ordering::SeqCst);
 }
 
 /// The main window, or failing that any task window, to show beside a question while quitting.
@@ -813,7 +833,6 @@ fn open_link(id: i64) -> Res<()> {
 fn open_about_link(destination: &str) -> Res<()> {
     let url = match destination {
         "source" => "https://github.com/SandpiperMediaGroup/tinytasks",
-        "timecal" => "https://trytimecal.com",
         "releases" => crate::updates::RELEASES_URL,
         "agent-setup" => "https://github.com/SandpiperMediaGroup/tinytasks/blob/main/docs/agent-setup.md",
         "feedback" => "https://github.com/SandpiperMediaGroup/tinytasks/issues/new",
@@ -823,10 +842,11 @@ fn open_about_link(destination: &str) -> Res<()> {
 }
 
 #[tauri::command]
-fn app_info() -> Res<serde_json::Value> {
+fn app_info(app: AppHandle) -> Res<serde_json::Value> {
     let executable = std::env::current_exe().map_err(|_| "Could not locate the TinyTasks executable.".to_string())?;
     Ok(serde_json::json!({
         "version": env!("CARGO_PKG_VERSION"),
+        "updates": crate::selfupdate::info(&app),
         "mcp": { "mcpServers": { "tinytasks": { "command": executable, "args": ["mcp"] } } }
     }))
 }

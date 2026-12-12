@@ -31,7 +31,8 @@ This folder holds your `tasks.md`; you do not need to keep the source-code check
 Download the Windows x64 setup executable from the [latest release](https://github.com/SandpiperMediaGroup/tinytasks/releases/latest)
 and run it. A portable ZIP is also available; extract it to a permanent folder before connecting your agents.
 Settings shows the installed executable path and a copyable MCP configuration. Updates are checked daily
-and can also be checked manually in Settings; installing a new release is manual.
+and can also be checked in Settings → About, where Download and restart installs the new version
+(from the first release with in-app updates; earlier versions update by downloading once).
 
 ## Download for Mac
 

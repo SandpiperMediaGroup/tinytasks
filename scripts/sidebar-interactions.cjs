@@ -179,13 +179,13 @@ module.exports = async (browser, installMock, url, errors) => {
     await page.locator('#primary-nav button').filter({ has: page.locator('.nav-label', { hasText: /^Completed$/ }) }).click();
     await page.locator('#group').dispatchEvent('click'); await page.locator('#group-field').click();
     await page.locator('#layout-options [data-value="completed"]').click(); await page.keyboard.press('Escape');
-    assert.deepEqual(await page.locator('.group-head').allTextContents(), ['Today', 'Yesterday'], 'group headers show no count');
+    assert.deepEqual(await page.locator('.group-head').evaluateAll(els => els.map(el => el.innerText.trim())), ['Today', 'Yesterday'], 'open group headers show no count');
     assert.deepEqual(await page.locator('.group-head').evaluateAll(els => els.map(el => el.getAttribute('aria-label'))), ['Today, 1 tasks', 'Yesterday, 1 tasks'], 'screen readers still hear the count');
     assert.equal(await page.locator('.group-head .group-chevron svg').count(), 2, 'group headers use the SVG chevron');
     assert.equal(await page.locator('section').filter({ has: page.locator('.group-head', { hasText: 'Today' }) }).locator('.title-text').innerText(), 'Done today');
     await page.screenshot({ path: path.join(dir, 'completed-relative-groups.png') });
     await page.locator('#group').dispatchEvent('click'); await page.locator('#group-direction').click(); await page.keyboard.press('Escape');
-    assert.deepEqual(await page.locator('.group-head').allTextContents(), ['Yesterday', 'Today']);
+    assert.deepEqual(await page.locator('.group-head').evaluateAll(els => els.map(el => el.innerText.trim())), ['Yesterday', 'Today']);
     await all();
     await page.locator('#group').dispatchEvent('click'); await page.locator('#group-field').click();
     assert.equal(await page.locator('#layout-options [data-value="completed"]').count(), 0);

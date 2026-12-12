@@ -1968,11 +1968,12 @@ setInterval(() => { if (noteId == null && !document.hidden) refresh(); }, 15000)
 if (noteId == null) {
   const showRelease = status => {
     $("release-notice").hidden = !status?.update_available;
-    if (status?.update_available) $("release-download").textContent = `TinyTasks ${status.latest_version} is available · View download ↗`;
+    if (status?.update_available) $("release-download").textContent = `TinyTasks ${status.latest_version} is available · Update`;
   };
   const checkRelease = () => invoke("check_for_updates", { force: false }).then(showRelease).catch(() => {});
   listen("updates-changed", event => showRelease(event.payload));
-  $("release-download").onclick = () => invoke("open_about_link", { destination: "releases" }).catch(err => notice(String(err)));
+  // About in Settings downloads and installs it, or offers the download page.
+  $("release-download").onclick = () => invoke("open_settings", { section: "updates" }).catch(err => notice(String(err)));
   checkRelease();
   setInterval(checkRelease, 60 * 60 * 1000);
   window.addEventListener("focus", checkRelease);

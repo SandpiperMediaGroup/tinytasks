@@ -80,8 +80,8 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
           }
           if (cmd === 'get_show_tray') return testState.showTray ?? true;
           if (cmd === 'set_show_tray') { testState.showTray = args.on; return null; }
-          if (cmd === 'get_startup') return { hidden: false, stickies: true, ...testState.startup };
-          if (cmd === 'set_startup') { testState.startup = { ...testState.startup, ...Object.fromEntries(Object.entries(args).filter(([, v]) => v !== undefined)) }; return null; }
+          if (cmd === 'get_open_at_start') return testState.openAtStart ?? true;
+          if (cmd === 'set_open_at_start') { testState.openAtStart = args.on; return null; }
           if (cmd === 'ai_access') {
             testState.assistants ??= { on: true, apps: [
               { id: 'claude', name: 'Claude', found: true, status: 'off', after: 'Quit and reopen Claude to finish.' },

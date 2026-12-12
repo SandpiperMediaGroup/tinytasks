@@ -45,9 +45,30 @@ async function copyAllStickies() {
 // ---- the main window's Stickies view ----
 // Lists every task open as a sticky note, stacked and hidden ones included, while any is open.
 let stickyIds = new Set();
+// Hidden from the menu, the tray or right-clicking Stickies; remembered across restarts.
+let stickiesHidden = false;
 async function loadStickyIds() {
   try { stickyIds = new Set((await invoke("open_sticky_notes")).map(Number).filter(Number.isInteger)); } catch { stickyIds = new Set(); }
+  try { stickiesHidden = await invoke("stickies_hidden"); } catch { stickiesHidden = false; }
 }
+async function setStickiesVisible(visible) {
+  closeFloating();
+  try { await invoke("set_stickies_visible", { visible }); }
+  catch (err) { notice(`Couldn't ${visible ? "show" : "hide"} sticky notes: ${err}`); }
+}
+// Right-click Stickies in the sidebar: one item to hide or show every sticky note.
+function openStickiesMenu(anchor, e) {
+  const menu = $("stickies-menu");
+  menu.querySelector("button").textContent = stickiesHidden ? "Show sticky notes" : "Hide sticky notes";
+  place(menu, anchor);
+  if (e) {
+    menu.style.right = "auto";
+    menu.style.left = `${Math.max(8, Math.min(innerWidth - menu.offsetWidth - 8, e.clientX))}px`;
+    menu.style.top = `${Math.max(8, Math.min(innerHeight - menu.offsetHeight - 8, e.clientY))}px`;
+  }
+  menu.querySelector("button").focus({ preventScroll: true });
+}
+if (noteId == null) $("stickies-menu").onclick = e => { if (e.target.closest("button")) setStickiesVisible(stickiesHidden); };
 if (noteId == null) {
   loadStickyIds().then(() => render());
   listen("stickies-changed", async () => {

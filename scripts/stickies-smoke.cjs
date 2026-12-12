@@ -41,6 +41,8 @@ function installMock() {
         }
         case 'open_sticky_notes': return [...testState.openStickies];
         case 'sticky_paths': return ['2', '1'];
+        case 'stickies_hidden': return !!testState.stickiesHidden;
+        case 'set_stickies_visible': testState.stickiesHidden = !a.visible; setTimeout(() => testState.fire('stickies-changed')); return null;
         case 'get_task_questions': return { store_uuid: 'x', questions: [] };
         case 'check_for_updates': return { update_available: false };
         default: return null;
@@ -180,6 +182,24 @@ function installMock() {
     assert.deepEqual(nav, ['My Desk', 'Today', 'Upcoming', 'All', 'Stickies', 'Completed'], 'Stickies shows under All while sticky notes are open');
     await main.locator('#primary-nav button', { hasText: 'Stickies' }).click();
     assert.deepEqual(await main.locator('#open > section > ul > .task > .line .title-text').allTextContents(), ['Plan the launch', 'Write the email']);
+    // Right-click Stickies to hide every sticky note; an eye shows they're hidden and brings them back.
+    const stickiesRow = main.locator('#primary-nav button', { hasText: 'Stickies' });
+    assert.equal(await main.locator('.stickies-eye').count(), 0);
+    await stickiesRow.click({ button: 'right' });
+    assert.equal(await main.locator('#stickies-menu').isVisible(), true);
+    assert.equal(await main.locator('#sidebar-menu').isVisible(), false, 'not the list menu');
+    assert.equal(await main.locator('#stickies-menu button').textContent(), 'Hide sticky notes');
+    await main.locator('#stickies-menu button').click();
+    await main.locator('#primary-nav .stickies-eye').waitFor();
+    assert.equal(await main.evaluate(() => testState.stickiesHidden), true);
+    await main.screenshot({ path: path.join(__dirname, '..', 'artifacts', 'stickies-hidden.png') });
+    await stickiesRow.click({ button: 'right' });
+    assert.equal(await main.locator('#stickies-menu button').textContent(), 'Show sticky notes');
+    await main.keyboard.press('Escape');
+    await main.locator('.stickies-eye').click();
+    await main.waitForFunction(() => !document.querySelector('.stickies-eye'));
+    assert.equal(await main.evaluate(() => testState.stickiesHidden), false);
+    assert.equal(await main.locator('#heading').textContent(), 'Stickies', 'clicking the eye stays on the view');
     // The last sticky note closes: the view goes away and the list goes back to All.
     await main.evaluate(() => { testState.openStickies = []; testState.fire('stickies-changed'); });
     await main.waitForFunction(() => ![...document.querySelectorAll('#primary-nav .nav-label')].some(el => el.textContent === 'Stickies'));
@@ -191,7 +211,7 @@ function installMock() {
     assert.match(await main.locator('#notice').textContent(), /2 sticky notes copied/);
 
     assert.deepEqual(errors, []);
-    console.log('PASS: sticky strip (+, mark, copy, close), rich copy, roll-up, default size, own drag, stacks (strips, preview, menu, copy, unstack, bring forward), Stickies view, Copy All.');
+    console.log('PASS: sticky strip (+, mark, copy, close), rich copy, roll-up, default size, own drag, stacks (strips, preview, menu, copy, unstack, bring forward), Stickies view, hide/show and eye, Copy All.');
   } finally {
     await browser.close();
   }

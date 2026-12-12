@@ -40,7 +40,7 @@ pub fn run(background: bool) {
 
     builder
         .invoke_handler(tauri::generate_handler![
-            get_show_tray, set_show_tray, crate::startup::get_startup, crate::startup::set_startup,
+            get_show_tray, set_show_tray, crate::startup::get_open_at_start, crate::startup::set_open_at_start,
             get_empty_list_cleanup, archive_empty_lists, get_task_questions, submit_question_response,
             list, add_task, edit_task, set_done, set_priority, set_due, set_desk, delete_task, open_link, open_detail_link, open_note,
             location, pick_folder, open_file, list_note, add_subtask, set_subtask_mode, reorder_subtasks, reorder_tasks, close_note, open_about_link,
@@ -48,7 +48,7 @@ pub fn run(background: bool) {
             ensure_sidebar_visible, app_info, check_for_updates, get_desk, review_desk, edit_desk_time, add_to_desk, set_work_hours, desk_haptic,
             crate::menu::sync_menu, crate::menu::show_app_menu, crate::menu::quit_app,
             new_sticky, stickies::open_sticky_notes, crate::clipboard::copy_rich,
-            crate::arrange::sticky_paths, crate::arrange::arrange_stickies, crate::arrange::set_stickies_visible, crate::arrange::collapse_note,
+            crate::arrange::sticky_paths, crate::arrange::arrange_stickies, crate::arrange::set_stickies_visible, crate::arrange::stickies_hidden, crate::arrange::collapse_note,
             crate::stacks::stack_state, crate::stacks::drag_start, crate::stacks::drag_to, crate::stacks::drag_end, crate::stacks::drag_has_target, crate::stacks::stack_front, crate::stacks::unstack,
             crate::appicon::set_app_icon, crate::assistants::ai_access, crate::assistants::set_ai_access, crate::assistants::set_assistant,
             open_welcome, close_welcome, quit_flushed
@@ -102,7 +102,7 @@ pub fn run(background: bool) {
             let titles: std::collections::HashMap<String, String> = store::load()
                 .map(|l| l.tasks().map(|t| (t.id.to_string(), t.title.clone())).collect())
                 .unwrap_or_default();
-            stickies::restore(app.handle(), |id| titles.get(id).cloned(), crate::startup::stickies_at_start());
+            stickies::restore(app.handle(), |id| titles.get(id).cloned(), !crate::startup::stickies_hidden());
             // Never start with nothing to show and no tray icon to come back from: that looks like
             // TinyTasks didn't open. macOS always has the Dock.
             if !background && start_hidden && !cfg!(target_os = "macos")

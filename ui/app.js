@@ -711,6 +711,17 @@ function renderSidebar() {
     const button = navButton(label, tasksForView(name).length, selectedChat == null && view === name, () => selectView(name));
     if (name === "desk" && desk.statusText()) { button.querySelector(".n").textContent = desk.statusText(); button.querySelector(".n").classList.add("desk-review-badge"); }
     button.prepend(symbolIcon(name));
+    if (name === "stickies") {
+      // An eye shows that sticky notes are hidden; clicking it brings them back.
+      if (stickiesHidden) {
+        const eye = Object.assign(document.createElement("span"), { className: "stickies-eye", title: "Sticky notes are hidden. Click to show them." });
+        eye.setAttribute("role", "button"); eye.setAttribute("aria-label", "Show sticky notes");
+        eye.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M10.6 5.1A9.8 9.8 0 0 1 12 5c5 0 8.5 4.5 9.5 7a13 13 0 0 1-2.6 3.7M6.4 6.4C4.5 7.7 3.1 9.7 2.5 12c1 2.5 4.5 7 9.5 7 1.8 0 3.4-.6 4.8-1.4M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>`;
+        eye.onclick = e => { e.stopPropagation(); setStickiesVisible(true); };
+        button.querySelector(".n").before(eye);
+      }
+      button.oncontextmenu = e => { e.preventDefault(); e.stopPropagation(); openStickiesMenu(button, e); };
+    }
     return button;
   }));
   $("list-nav").replaceChildren(...orderedChats().map(name => {
@@ -1687,6 +1698,7 @@ function closeFloating() {
   $("list-menu").hidden = true;
   $("list-icon-menu").hidden = true;
   $("sidebar-menu").hidden = true;
+  $("stickies-menu").hidden = true;
 }
 
 let iconChat = "";

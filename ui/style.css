@@ -210,6 +210,11 @@ body.resizing-sidebar, body.resizing-sidebar * { cursor: col-resize !important; 
 #list-icon-menu button::after { display: none; }
 #list-icon-menu button[aria-pressed="true"] { background: var(--bg-hover); outline: 1px solid var(--accent); }
 #sidebar .n { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+/* Sticky notes are hidden: an eye before Stickies' count; clicking it shows them. */
+#sidebar .stickies-eye { margin-left: auto; display: grid; place-items: center; width: 20px; height: 16px; margin-block: -2px; border-radius: 5px; color: var(--muted); flex: none; }
+#sidebar .stickies-eye svg { width: 15px; height: 15px; }
+#sidebar .stickies-eye:hover { color: var(--ink); background: var(--bg-hover); }
+#sidebar .stickies-eye + .n { margin-left: 4px; }
 #sidebar nav button:hover, #sidebar nav button[aria-current="page"] { background: var(--bg-hover); }
 #sidebar nav button[aria-current="page"] { font-weight: 650; }
 #sidebar > .menu-sep { margin: 12px 0 7px; flex: none; }

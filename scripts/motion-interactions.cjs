@@ -51,13 +51,24 @@ module.exports = async (browser, installMock, url, errors) => {
     assert.ok(seen.some(a => a.id === 'main' && a.frames.includes('opacity')), 'a new view fades in');
 
     // Hiding and showing the sidebar: the list glides over and the sidebar slides in.
-    await page.locator('#sidebar-button').click(); await page.locator('#sidebar').waitFor({ state: 'hidden' }); await settle();
+    const shot = async name => { if (process.env.MOTION_SHOTS) { await page.waitForTimeout(80); await page.screenshot({ path: `${process.env.MOTION_SHOTS}/${name}.png` }); } };
+    await page.locator('#sidebar-button').click(); await shot('sidebar-hiding'); await page.locator('#sidebar').waitFor({ state: 'hidden' }); await settle();
     seen = await anims();
     assert.ok(seen.some(a => a.id === 'main' && a.frames.includes('translateX')), 'the list glides as the sidebar hides');
-    await page.locator('#sidebar-button').click(); await page.locator('#sidebar').waitFor(); await settle();
+    assert.ok(seen.some(a => a.id === 'sidebar' && a.frames.includes('translateX')), 'the sidebar slides out');
+    assert.equal(await page.evaluate(() => document.querySelector('#sidebar').getClientRects().length), 0, 'the sidebar is gone once it has slid out');
+    await page.locator('#sidebar-button').click(); await shot('sidebar-showing'); await page.locator('#sidebar').waitFor(); await settle();
     seen = await anims();
     assert.ok(seen.some(a => a.id === 'sidebar' && a.frames.includes('translateX')), 'the sidebar slides in');
 
+    // Pressing a button: it shrinks a touch while the mouse is down.
+    {
+      const button = page.locator('#group'), box = await button.boundingBox();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down(); await page.waitForTimeout(120);
+      assert.equal(await button.evaluate(el => getComputedStyle(el).scale), '0.92', 'a pressed button shrinks');
+      await page.mouse.up(); await page.keyboard.press('Escape'); await page.waitForTimeout(150);
+      assert.equal(await button.evaluate(el => getComputedStyle(el).scale), 'none', 'and comes back when let go');
+    }
     // Reduced motion: none of it.
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.locator('#primary-nav button', { hasText: 'All' }).click();

@@ -641,7 +641,8 @@ function renderNow() {
           toggle.classList.add("just-toggled");
           clearTimeout(toggle.turnTimer);
           toggle.turnTimer = setTimeout(() => toggle.classList.remove("just-toggled"), 200);
-          ul.hidden = !ul.hidden;
+          // Like TinyNotes' groups: the sections below glide, and opened rows fade in.
+          motion.flip($("open"), ".task, #open > section > h2", taskMotionKey, () => { ul.hidden = !ul.hidden; });
           toggle.setAttribute("aria-expanded", !ul.hidden);
           ul.hidden ? collapsedGroups.add(key) : collapsedGroups.delete(key);
           store.set("collapsedGroups", JSON.stringify([...collapsedGroups]));
@@ -781,7 +782,7 @@ async function selectView(name, chat = null) {
 async function toggleSidebar() {
   sidebarVisible = !sidebarVisible;
   store.set("sidebar", sidebarVisible ? "1" : "0");
-  closeFloating(); motion.sidebar($("sidebar"), $("main"), renderSidebar);
+  closeFloating(); motion.sidebar($("sidebar"), [$("main"), $("view-title")], renderSidebar, { band: document.querySelector("header .head-side") });
   if (sidebarVisible) await expandForSidebar();
 }
 $("sidebar-button").onclick = toggleSidebar;

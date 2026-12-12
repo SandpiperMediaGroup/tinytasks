@@ -9,6 +9,7 @@ mod clipboard;
 mod fsutil;
 mod layers;
 mod stacks;
+mod startup;
 mod stickies;
 mod store;
 mod agent_state;

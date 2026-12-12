@@ -102,7 +102,8 @@ Drag the empty header space to move the window.
   priority along the bottom (click them as you would in the list). When a task doesn't fit, links and
   details fold to one line and the last subtasks into **+N more**; click that to grow the note. Resize a note to
   show more or less, and double-click any corner (or click **Show less**) to make it a little square again.
-  Each list tints its notes with its own color.
+  Each list tints its notes with its own color. To pick a color yourself, click the **⋯** on a
+  sticky note's strip for a row of colors, like Windows Sticky Notes. The task list looks the same whatever a task's color.
 - **Display properties** (the sliders at the top right) lets you show or hide ID, agent,
   chat, priority, due date, added/completed time, and a details preview. Choices are remembered.
   Hover the row’s action button for the full added date; completed tasks also show their completion date.
@@ -269,6 +270,7 @@ missing (the sync app isn't running), TinyTasks says so rather than starting a n
 | `@priority(0-3)` | 0 is most urgent |
 | `@due(YYYY-MM-DD)` | Due date |
 | `@mydesk(YYYY-MM-DD)` | On your desk that day only; `@mydesk(today)` gets the date filled in |
+| `@color(name)` | Sticky note color: yellow, green, pink, purple, blue or gray |
 | `@from(agent)` | Who added it; none means you did |
 | `@link(url)` | Back to the chat |
 | `@added`, `@done` | When, as `YYYY-MM-DD HH:MM` |

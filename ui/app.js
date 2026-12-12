@@ -1666,6 +1666,28 @@ taskMenu.onclick = async e => {
   }
   focusTask(t.id);
 };
+// ---- sticky note colors ----
+// Like Windows Sticky Notes: a row of colors in a sticky note's ⋯ (kept out of the task menu). The
+// color is kept on the task's line as @color(purple); the main window shows tasks the same.
+const COLORS = [["", "Theme color"], ["yellow", "Yellow"], ["green", "Green"], ["pink", "Pink"], ["purple", "Purple"], ["blue", "Blue"], ["gray", "Gray"]];
+for (const box of document.querySelectorAll(".swatches")) {
+  box.innerHTML = COLORS.map(([id, name]) => `<button type="button" class="swatch" role="menuitemradio" aria-checked="false" data-color="${id}" title="${name}" aria-label="${name}" style="--sw: var(${id ? `--sticky-${id}` : "--theme-note-surface"})"></button>`).join("");
+  box.onclick = async e => {
+    const b = e.target.closest(".swatch");
+    if (!b) return;
+    e.stopPropagation();
+    const id = noteId;
+    closeFloating();
+    $("sticky-menu").hidden = true;
+    const t = tasks.find(t => t.id === id);
+    if (!t || (t.color || "") === b.dataset.color) return;
+    await act("set_color", { id, color: b.dataset.color || null });
+  };
+}
+function markSwatches(menu, color) {
+  for (const b of menu.querySelectorAll(".swatch")) b.setAttribute("aria-checked", String(b.dataset.color === (color || "")));
+}
+
 function menuKeys(e, popup) {
   const items = [...popup.querySelectorAll('button:not([hidden]):not(:disabled)')];
   if (["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) {

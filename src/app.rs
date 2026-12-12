@@ -42,7 +42,7 @@ pub fn run(background: bool) {
         .invoke_handler(tauri::generate_handler![
             get_show_tray, set_show_tray, crate::startup::get_open_at_start, crate::startup::set_open_at_start,
             get_empty_list_cleanup, archive_empty_lists, get_task_questions, submit_question_response,
-            list, add_task, edit_task, set_done, set_priority, set_due, set_desk, delete_task, open_link, open_detail_link, open_note,
+            list, add_task, edit_task, set_done, set_priority, set_color, set_due, set_desk, delete_task, open_link, open_detail_link, open_note,
             location, pick_folder, open_file, list_note, add_subtask, set_subtask_mode, reorder_subtasks, reorder_tasks, close_note, open_about_link,
             open_settings, close_settings, open_basics, close_basics, list_chats, create_list, rename_list, archive_list, delete_list,
             ensure_sidebar_visible, app_info, check_for_updates, get_desk, review_desk, edit_desk_time, add_to_desk, set_work_hours, desk_haptic,
@@ -588,6 +588,15 @@ fn set_priority(app: AppHandle, id: i64, priority: Option<i64>) -> Res<Vec<Task>
         return Err("priority must be 0-3".into());
     }
     store::change(|l| Ok(l.update(id, store::Changes { priority: Some(priority), ..Default::default() })))?;
+    reply(&app)
+}
+
+#[tauri::command]
+fn set_color(app: AppHandle, id: i64, color: Option<String>) -> Res<Vec<Task>> {
+    if color.as_deref().is_some_and(|c| !store::valid_color(c)) {
+        return Err(format!("color must be one of {}", store::COLORS.join(", ")));
+    }
+    store::change(|l| Ok(l.update(id, store::Changes { color: Some(color.as_deref()), ..Default::default() })))?;
     reply(&app)
 }
 

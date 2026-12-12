@@ -39,6 +39,8 @@ pub struct Task {
     pub due: Option<String>,
     /// On the user's desk: what they're focusing on today. The desk clears overnight.
     pub mydesk: bool,
+    /// Sticky note color, `@color(purple)`: one of [`COLORS`]. None: the theme's (or the list's tint).
+    pub color: Option<String>,
     /// One level of subtasks; each child remains a full task with its own ID and details.
     pub parent_id: Option<i64>,
     pub position: i64,
@@ -48,6 +50,13 @@ pub struct Task {
 
 pub fn valid_priority(p: i64) -> bool {
     (0..=3).contains(&p)
+}
+
+/// Sticky note colors a task can have.
+pub const COLORS: [&str; 6] = ["yellow", "green", "pink", "purple", "blue", "gray"];
+
+pub fn valid_color(c: &str) -> bool {
+    COLORS.contains(&c)
 }
 
 pub fn valid_due(d: &str) -> bool {
@@ -704,6 +713,7 @@ pub struct Changes<'a> {
     pub priority: Option<Option<i64>>,
     pub due: Option<Option<&'a str>>,
     pub mydesk: Option<bool>,
+    pub color: Option<Option<&'a str>>,
 }
 
 fn heading(line: &str) -> Option<String> {
@@ -784,6 +794,7 @@ fn parse_task(rest: &str, done: bool, chat: &str) -> Entry {
         priority: None,
         due: None,
         mydesk: false,
+        color: None,
         parent_id: None,
         position: 0,
         manual_order: None,
@@ -839,6 +850,7 @@ fn parse_task(rest: &str, done: bool, chat: &str) -> Entry {
                         "subtasks" if value == "ordered" => task.ordered = true,
                         "priority" => task.priority = value.parse().ok().filter(|p| valid_priority(*p)),
                         "due" if valid_due(value) => task.due = Some(value.to_string()),
+                        "color" if valid_color(value) => task.color = Some(value.to_string()),
                         "mydesk" => desk = Some(if valid_due(value) { value.to_string() } else { "today".to_string() }),
                         "from" => task.agent = value.to_string(),
                         "link" => task.link = value.replace("%28", "(").replace("%29", ")").replace("%3C!--", "<!--"),
@@ -958,6 +970,9 @@ impl Entry {
         }
         if let Some(d) = &self.desk {
             line += &format!(" @mydesk({d})");
+        }
+        if let Some(c) = &t.color {
+            line += &format!(" @color({c})");
         }
         for x in &self.extras {
             line += &format!(" {x}");
@@ -1273,6 +1288,7 @@ impl List {
             priority: t.priority,
             due: t.due.map(String::from),
             mydesk: t.mydesk,
+            color: None,
             parent_id: None,
             position: 0,
             manual_order: None,
@@ -1375,6 +1391,10 @@ impl List {
         let Some(pos) = self.position(id) else { return false };
         let Block::Task(e) = &mut self.blocks[pos] else { return false };
         e.raw = None;
+        if c.color.is_some() {
+            // A color TinyTasks didn't know is replaced, not kept beside the new one.
+            e.extras.retain(|x| !x.starts_with("@color("));
+        }
         let t = &mut e.task;
         if let Some(v) = c.title {
             t.title = one_line(v);
@@ -1393,6 +1413,9 @@ impl List {
         }
         if let Some(v) = c.due {
             t.due = v.map(String::from);
+        }
+        if let Some(v) = c.color {
+            t.color = v.filter(|c| valid_color(c)).map(String::from);
         }
         if let Some(v) = c.mydesk {
             t.mydesk = v;
@@ -1548,6 +1571,22 @@ mod tests {
         assert_eq!(t.details, "Line one (with parens)\n\nLine three");
         assert!(list.get(4).unwrap().done_at.is_some());
         assert_eq!(list.get(3).unwrap().chat, "");
+    }
+
+    #[test]
+    fn sticky_colors_are_kept_on_the_task_line() {
+        let mut list = parse("- [ ] Plain @added(2026-11-04 09:00) @id(1)\n- [ ] Odd @color(chartreuse) @added(2026-11-04 09:00) @id(2)\n");
+        assert_eq!(list.get(2).unwrap().color, None);
+        assert!(list.render().contains("Odd @color(chartreuse) @added"), "an unknown color is left alone");
+        assert!(list.update(1, Changes { color: Some(Some("purple")), ..Default::default() }));
+        assert!(list.update(2, Changes { color: Some(Some("blue")), ..Default::default() }));
+        let out = list.render();
+        assert!(out.contains("- [ ] Plain @color(purple) @added"), "{out}");
+        assert!(out.contains("- [ ] Odd @color(blue) @added") && !out.contains("chartreuse"), "{out}");
+        let mut list = parse(&out);
+        assert_eq!(list.get(1).unwrap().color.as_deref(), Some("purple"));
+        assert!(list.update(1, Changes { color: Some(None), ..Default::default() }));
+        assert!(!list.render().contains("@color(purple)"));
     }
 
     #[test]

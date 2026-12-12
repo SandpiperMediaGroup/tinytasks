@@ -351,6 +351,7 @@ fn update_task(args: &Value) -> Result<String, String> {
         priority,
         due,
         mydesk: args["mydesk"].as_bool(),
+        color: None,
     };
     let ordered = args.get("ordered").map(|v| v.as_bool().ok_or("`ordered` must be true or false")).transpose()?;
     if store::change(|list| {

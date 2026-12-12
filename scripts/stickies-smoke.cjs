@@ -1,6 +1,7 @@
 // Sticky notes: the strip (+, copy, close), fitting a task into a little square, rich copy, rolling up, stacks and the
 // main window's Stickies view. Run with Playwright installed: node scripts/stickies-smoke.cjs
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
@@ -46,6 +47,7 @@ function installMock() {
         case 'sticky_paths': return ['2', '1'];
         case 'stickies_hidden': return !!testState.stickiesHidden;
         case 'set_stickies_visible': testState.stickiesHidden = !a.visible; setTimeout(() => testState.fire('stickies-changed')); return null;
+        case 'set_color': tasks.find(t => t.id === a.id).color = a.color; return structuredClone(tasks);
         case 'get_task_questions': return { store_uuid: 'x', questions: [] };
         case 'check_for_updates': return { update_available: false };
         default: return null;
@@ -249,7 +251,53 @@ function installMock() {
     assert.match(await main.locator('#notice').textContent(), /2 sticky notes copied/);
 
     assert.deepEqual(errors, []);
-    console.log('PASS: sticky strip (+, mark, copy, close), little square fitting (chips, folding, +N more, grow), list tint, rich copy, roll-up, default size, own drag, stacks (strips, preview, menu, copy, unstack, bring forward), Stickies view, hide/show and eye, Copy All.');
+    // ---- colors, like Windows Sticky Notes ----
+    // The ⋯ on the strip opens a row of colors; picking one recolors the note (over its list's tint).
+    fs.mkdirSync(path.join(__dirname, '..', 'artifacts', 'sticky-colors'), { recursive: true });
+    const colored = await context.newPage();
+    colored.on('pageerror', e => errors.push(e.message));
+    await colored.setViewportSize({ width: 220, height: 220 });
+    await colored.goto(`${url}?task=1`);
+    await colored.locator('.task').first().waitFor();
+    const tinted = await colored.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    await colored.locator('#sticky-color').click();
+    assert.equal(await colored.locator('#sticky-menu .swatch').count(), 7);
+    assert.equal(await colored.locator('#sticky-menu .swatch[aria-checked="true"]').getAttribute('title'), 'Default');
+    const colorsBox = await colored.locator('#sticky-menu').boundingBox();
+    assert.ok(colorsBox.x >= 0 && colorsBox.x + colorsBox.width <= 220, 'the colors fit on a little sticky note');
+    await colored.waitForTimeout(250);
+    await colored.screenshot({ path: path.join(__dirname, '..', 'artifacts', 'sticky-colors', '01-sticky-menu.png') });
+    await colored.locator('#sticky-menu .swatch[data-color="green"]').click();
+    await colored.waitForFunction(() => document.body.dataset.color === 'green' && !document.body.dataset.tint);
+    assert.deepEqual(await colored.evaluate(() => testState.calls.filter(c => c.cmd === 'set_color').pop().a), { id: 1, color: 'green' });
+    assert.ok(await colored.locator('#sticky-menu').isHidden());
+    assert.notEqual(await colored.evaluate(() => getComputedStyle(document.body).backgroundColor), tinted);
+    await colored.screenshot({ path: path.join(__dirname, '..', 'artifacts', 'sticky-colors', '02-sticky-green.png') });
+    await colored.locator('#sticky-color').click();
+    await colored.locator('#sticky-menu .swatch[data-color=""]').click();
+    await colored.waitForFunction(() => !document.body.dataset.color && !!document.body.dataset.tint);
+    await colored.close();
+    // The main window: Color in a task's right-click (and ⋯) menu; the row itself looks the same.
+    const mainColors = await context.newPage();
+    mainColors.on('pageerror', e => errors.push(e.message));
+    await mainColors.setViewportSize({ width: 900, height: 640 });
+    await mainColors.goto(url);
+    const row = mainColors.locator('.task[data-task-id="2"]');
+    await row.waitFor();
+    const rowBg = await row.evaluate(el => getComputedStyle(el).backgroundColor);
+    await row.locator(':scope > .line .title').click({ button: 'right' });
+    assert.equal(await mainColors.locator('#task-menu .color-row > span').textContent(), 'Color');
+    await mainColors.waitForTimeout(250);
+    await mainColors.screenshot({ path: path.join(__dirname, '..', 'artifacts', 'sticky-colors', '03-task-menu.png') });
+    await mainColors.locator('#task-menu .swatch[data-color="pink"]').click();
+    await mainColors.waitForFunction(() => testState.tasks.find(t => t.id === 2).color === 'pink');
+    assert.ok(await mainColors.locator('#task-menu').isHidden());
+    assert.equal(await row.evaluate(el => getComputedStyle(el).backgroundColor), rowBg, 'the main window looks the same');
+    await row.locator(':scope > .line .more').click();
+    assert.equal(await mainColors.locator('#task-menu .swatch[aria-checked="true"]').getAttribute('data-color'), 'pink');
+    await mainColors.close();
+
+    console.log('PASS: sticky strip (+, mark, copy, close), little square fitting (chips, folding, +N more, grow), list tint, rich copy, roll-up, default size, own drag, stacks (strips, preview, menu, copy, unstack, bring forward), Stickies view, hide/show and eye, Copy All, colors.');
   } finally {
     await browser.close();
   }

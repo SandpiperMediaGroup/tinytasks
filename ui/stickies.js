@@ -90,6 +90,24 @@ if (noteId != null) {
   // A double-click on the strip rolls the note up to its title, and back.
   handle.addEventListener("dblclick", e => { if (!e.target.closest("button, .check, #note-complete")) toggleRolledUp(); });
   $("new-sticky").onclick = newSticky;
+  // The ⋯ on the strip: a row of colors, like Windows Sticky Notes (see app.js).
+  const closeColors = () => { $("sticky-menu").hidden = true; $("sticky-color")?.setAttribute("aria-expanded", "false"); };
+  $("sticky-color").onclick = e => {
+    e.stopPropagation();
+    const menu = $("sticky-menu");
+    if (!menu.hidden) return closeColors();
+    closeFloating();
+    markSwatches(menu, tasks.find(t => t.id === noteId)?.color);
+    menu.hidden = false;
+    const r = $("sticky-color").getBoundingClientRect();
+    menu.style.right = "auto";
+    menu.style.left = `${Math.max(4, Math.min(r.right - menu.offsetWidth, innerWidth - menu.offsetWidth - 4))}px`;
+    menu.style.top = `${r.bottom + 2}px`;
+    $("sticky-color").setAttribute("aria-expanded", "true");
+    menu.querySelector('[aria-checked="true"]')?.focus();
+  };
+  document.addEventListener("pointerdown", e => { if (!$("sticky-menu").hidden && !e.target.closest?.("#sticky-menu, #sticky-color")) closeColors(); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("sticky-menu").hidden) { closeColors(); $("sticky-color")?.focus(); } });
   $("copy-sticky").onclick = async () => {
     if (!await copyTasks([noteId])) return;
     const b = $("copy-sticky");
@@ -160,8 +178,10 @@ function fitSticky() {
   let chips = $("sticky-chips");
   if (!chips) { chips = Object.assign(document.createElement("div"), { id: "sticky-chips" }); body.append(chips); }
   if (!root || !t) { chips.replaceChildren(); return; }
-  const tint = stickyTint(t.chat);
+  // A picked color wins over the list's tint.
+  const tint = t.color ? 0 : stickyTint(t.chat);
   if (tint) body.dataset.tint = tint; else delete body.dataset.tint;
+  if (t.color) body.dataset.color = t.color; else delete body.dataset.color;
   const kids = childrenOf(t.id);
   if (kids.length && !t.details) root.querySelector(":scope > .details .body")?.classList.add("placeholder");
 

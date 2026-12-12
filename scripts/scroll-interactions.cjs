@@ -47,11 +47,13 @@ module.exports = async (browser, installMock, url, errors) => {
     after=await main.evaluate(el=>el.scrollTop);
     assert.ok(Math.abs(after-before)<2,'Deleting a task should preserve list scroll');
     console.log('PASS: context actions preserve scroll for property changes, moves, and deletions.');
-    // Scrollbars show only while a pane scrolls, then hide again.
-    assert.equal(await main.evaluate(el=>el.classList.contains('is-scrolling')),false,'scrollbar hidden when idle');
+    // The scrollbar floats over the list: it takes no room and shows only while scrolling.
+    const thumb=page.locator('.overlay-scrollbar.y.visible');
+    assert.equal(await main.evaluate(el=>el.offsetWidth-el.clientWidth),0,'native scrollbar takes no room');
+    assert.equal(await thumb.count(),0,'scrollbar hidden when idle');
     await main.evaluate(el=>{ el.scrollTop+=40; });
-    await page.waitForFunction(()=>document.querySelector('#main').classList.contains('is-scrolling'));
-    await page.waitForFunction(()=>!document.querySelector('#main').classList.contains('is-scrolling'),null,{timeout:3000});
+    await thumb.waitFor();
+    await thumb.waitFor({state:'detached',timeout:3000});
     console.log('PASS: the scrollbar shows while scrolling and hides after.');
   } finally { await context.close(); }
 };

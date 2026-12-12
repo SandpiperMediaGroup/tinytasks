@@ -198,7 +198,7 @@ pub fn replay(state: &Value, op: &str, args: &Value) -> Result<Option<Value>, St
             && receipt["request_id"] == req
             && same_source(receipt, &args["source"])
         {
-            if receipt["canonical_input"] != input {
+            if !same_input(&receipt["canonical_input"], &input) {
                 return Err(error(
                     "idempotency_conflict",
                     "Request identity was already used with different input",
@@ -211,8 +211,49 @@ pub fn replay(state: &Value, op: &str, args: &Value) -> Result<Option<Value>, St
     }
     Ok(None)
 }
+/// A receipt keeps only a digest of the request, never its text: replays only need to tell
+/// whether a request is the same one, and a task's title or details shouldn't outlive the task.
+fn input_digest(input: &Value) -> Value {
+    json!({ "sha256": hash(&input.to_string()) })
+}
+
+/// Whether a receipt's request matches: by digest, or (receipts written before digests) by text.
+fn same_input(stored: &Value, input: &Value) -> bool {
+    match stored.as_object() {
+        Some(o) if o.len() == 1 && o.contains_key("sha256") => *stored == input_digest(input),
+        _ => stored == input,
+    }
+}
+
 pub fn record(state: &mut Value, op: &str, args: &Value, result: &Value) {
-    state["request_ledger"].as_array_mut().unwrap().push(json!({"client_id":args["source"]["client_id"],"conversation_id":args["source"]["conversation_id"],"operation":op,"request_id":args["request_id"],"canonical_input":canonical(args),"result":result,"committed_at":store::now()}));
+    state["request_ledger"].as_array_mut().unwrap().push(json!({"client_id":args["source"]["client_id"],"conversation_id":args["source"]["conversation_id"],"operation":op,"request_id":args["request_id"],"canonical_input":input_digest(&canonical(args)),"result":result,"committed_at":store::now()}));
+}
+
+/// A task was deleted: nothing it said stays behind in the agent metadata. Its source record
+/// goes, and every receipt that mentions it keeps only a digest of the request and loses the
+/// task's title. A replay of such a request still answers (without the title) and still can't
+/// make the task again. Returns whether anything changed.
+pub fn forget_tasks(state: &mut Value, uids: &[String]) -> bool {
+    if state.is_null() || uids.is_empty() { return false; }
+    let mut changed = false;
+    if let Some(sources) = state["task_sources"].as_object_mut() {
+        for uid in uids { changed |= sources.remove(uid).is_some(); }
+    }
+    for receipt in state["request_ledger"].as_array_mut().into_iter().flatten() {
+        let text = receipt["result"].to_string() + &receipt["canonical_input"].to_string();
+        if !uids.iter().any(|u| text.contains(u.as_str())) { continue; }
+        let input = receipt["canonical_input"].clone();
+        if !(input.as_object().is_some_and(|o| o.len() == 1 && o.contains_key("sha256"))) {
+            receipt["canonical_input"] = input_digest(&input);
+            changed = true;
+        }
+        for t in receipt["result"]["tasks"].as_array_mut().into_iter().flatten() {
+            if t["uid"].as_str().is_some_and(|u| uids.iter().any(|x| x == u)) {
+                if let Some(o) = t.as_object_mut() { changed |= o.remove("title").is_some(); }
+            }
+        }
+    }
+    changed
 }
 pub fn transaction(
     list: &mut List,
@@ -279,6 +320,9 @@ pub fn page(
         o.remove("cursor");
         o.remove("limit");
     }
+    // The cursor carries a digest of the filters, not the filters: a long source URL or title
+    // would otherwise make a cursor longer than the 4,096 characters a cursor may be.
+    let filters_digest = json!(hash(&filters.to_string()));
     let offset = if let Some(cursor) = args.get("cursor") {
         let c = cursor
             .as_str()
@@ -291,7 +335,7 @@ pub fn page(
             .map_err(|_| error("invalid_request", "Invalid cursor"))?;
         let v: Value = serde_json::from_slice(&bytes)
             .map_err(|_| error("invalid_request", "Invalid cursor"))?;
-        if v["endpoint"] != endpoint || v["filters"] != filters || v["limit"] != limit {
+        if v["endpoint"] != endpoint || v["filters"] != filters_digest || v["limit"] != limit {
             return Err(error("cursor_mismatch", "Cursor belongs to another query"));
         }
         if v["revision"] != revision {
@@ -307,7 +351,8 @@ pub fn page(
     };
     let end = (offset + limit).min(items.len());
     let next = if end < items.len() {
-        let s=json!({"endpoint":endpoint,"revision":revision,"filters":filters,"limit":limit,"offset":end}).to_string();
+        let s=json!({"endpoint":endpoint,"revision":revision,"filters":filters_digest,"limit":limit,"offset":end}).to_string();
+        if s.len() * 2 > 4096 { return Err(error("invalid_request", "Query is too long to page")); }
         Some(
             s.as_bytes()
                 .iter()
@@ -610,6 +655,44 @@ mod tests {
         assert_eq!(list.tasks().count(), 2);
         let uid = list.tasks().last().unwrap().uid.as_ref().unwrap();
         assert_eq!(load(&list).unwrap()["task_sources"][uid], source());
+    }
+    #[test]
+    fn cursors_stay_short_with_long_filters() {
+        let list = store::parse("- [ ] One @id(1)\n- [ ] Two @id(2)\n- [ ] Three @id(3)\n");
+        let long = json!({"limit":1,"source":{"client_id":"c".repeat(200),"conversation_id":"é".repeat(200),"url":format!("https://example.com/{}", "a".repeat(2000)),"title":"t".repeat(500)}});
+        let items = vec![json!(1), json!(2), json!(3)];
+        let first = page(&list, "list_tasks_page", &long, items.clone(), 1, 10).unwrap();
+        let cursor = first["next_cursor"].as_str().unwrap().to_string();
+        assert!(cursor.len() <= 4096);
+        let mut next = long.clone();
+        next["cursor"] = json!(cursor);
+        let second = page(&list, "list_tasks_page", &next, items.clone(), 1, 10).unwrap();
+        assert_eq!(second["items"][0], 2);
+        next["cursor"] = second["next_cursor"].clone();
+        assert_eq!(page(&list, "list_tasks_page", &next, items.clone(), 1, 10).unwrap()["items"][0], 3);
+        // Other filters with the same cursor are another query.
+        next["source"]["title"] = json!("other");
+        assert!(page(&list, "list_tasks_page", &next, items, 1, 10).unwrap_err().contains("cursor_mismatch"));
+    }
+    #[test]
+    fn deleting_a_task_leaves_nothing_it_said_in_the_receipts() {
+        let mut list = store::parse("- [ ] One @id(1)\n");
+        let create = json!({"source":source(),"request_id":"create","destination_list":"","tasks":[{"title":"Secret plan","details":"password hint"}]});
+        mutate(&mut list, "create_tasks", &create, "test").unwrap();
+        list = store::parse(&list.render());
+        assert!(!list.render().contains("password hint") || list.tasks().any(|t| t.details.contains("password hint")));
+        let id = list.tasks().find(|t| t.title == "Secret plan").unwrap().id;
+        let uid = list.get(id).unwrap().uid.clone().unwrap();
+        assert!(list.delete(id));
+        let text = list.render();
+        assert!(!text.contains("Secret plan") && !text.contains("password hint"), "{text}");
+        let mut list = store::parse(&text);
+        let state = load(&list).unwrap();
+        assert!(state["task_sources"][&uid].is_null());
+        // The same request again is still recognised: it doesn't make the task again.
+        let again = mutate(&mut list, "create_tasks", &create, "test").unwrap();
+        assert_eq!(again["replayed"], true);
+        assert!(list.tasks().all(|t| t.title != "Secret plan"));
     }
     #[test]
     fn malformed_metadata_is_rejected_and_unknown_extensions_survive() {

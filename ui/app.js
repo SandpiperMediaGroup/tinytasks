@@ -1161,9 +1161,24 @@ function update(list) {
   questions.load(list);
 }
 
+// An archive that couldn't finish (archive.md read-only, say) doesn't stop the list: it shows
+// here with a way to try again or set it aside (its copy of the tasks is kept).
+async function checkArchive() {
+  if (noteId != null) return;
+  const stuck = await invoke("archive_problem").catch(() => null);
+  $("archive-stuck").hidden = !stuck;
+  if (stuck) $("archive-stuck").querySelector("p").textContent = stuck;
+}
+$("archive-stuck").querySelector(".retry").onclick = () => { checkArchive(); refresh(); };
+$("archive-stuck").querySelector(".set-aside").onclick = async () => {
+  try { notice(await invoke("set_aside_archive")); } catch (e) { notice(String(e)); }
+  checkArchive(); refresh();
+};
+
 let refreshSequence = 0;
 async function refresh() {
   const sequence = ++refreshSequence;
+  checkArchive();
   try {
     const [list, names, deskChanged] = await Promise.all([
       invoke(noteId != null ? "list_note" : "list", noteId != null ? { id: noteId } : undefined),

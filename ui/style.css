@@ -161,6 +161,9 @@ main { flex: 1; min-width: 0; overflow-y: auto; padding: 0 0 16px; container-typ
   background: var(--side-surface); color: var(--ink); border-right: 1px solid var(--line);
 }
 #sidebar input { color: var(--page-ink); background: var(--page-bg); }
+/* The title bar's sidebar stretch and the sidebar paint one surface: both pin it to the window, so a
+   gradient runs once from the top of the window to the bottom instead of starting again below the bar. */
+#sidebar { background-attachment: fixed; }
 /* The sidebar's color runs up through the title bar: the header's first stretch is the sidebar's
    own top, with the window buttons, the menu button and the sidebar button on it. The view
    title starts over the list, lined up with its rows. Without the sidebar the header is as before. */
@@ -171,7 +174,7 @@ main { flex: 1; min-width: 0; overflow-y: auto; padding: 0 0 16px; container-typ
 body.with-sidebar .head-side {
   --ink: var(--side-ink); --soft: var(--side-muted); --muted: var(--side-muted); --bg-hover: var(--side-hover);
   --accent: var(--side-accent); --line: color-mix(in srgb, var(--side-ink) 12%, transparent);
-  background: var(--side-surface); color: var(--ink); border-right: 1px solid var(--line);
+  background: var(--side-surface) fixed; color: var(--ink); border-right: 1px solid var(--line);
   display: flex; align-items: center; gap: var(--head-gap); flex: none; align-self: stretch;
   width: clamp(140px, var(--sidebar-width, 220px), min(400px, 45vw));
   margin: calc(-1 * var(--head-top)) calc(16px - var(--head-gap)) calc(-1px - var(--head-bottom)) calc(-1 * var(--head-left));
@@ -922,6 +925,7 @@ body.stack-target::after { content: ""; position: fixed; inset: 0; border: 3px s
   background-size: 90px 90px, 90px 90px, 70px 70px, 100% auto, 100% 100%;
   background-repeat: repeat, repeat, repeat, no-repeat, no-repeat;
   background-position: 0 0, 0 0, 0 0, center bottom, 0 0;
+  background-attachment: scroll, scroll, scroll, scroll, fixed;
   animation: snowfall 50s linear infinite;
 }
 @keyframes snowfall { to { background-position: 90px 450px, 90px 450px, -70px 350px, center bottom, 0 0; } }

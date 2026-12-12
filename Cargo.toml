@@ -1,6 +1,6 @@
 [package]
 name = "tinytasks"
-version = "0.6.0"
+version = "1.0.0"
 edition = "2021"
 description = "A sticky-note task list your AI agents can write to (via MCP), kept in a markdown file."
 license = "AGPL-3.0-only"

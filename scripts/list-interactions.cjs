@@ -299,6 +299,7 @@ module.exports = async (browser, installMock, url, errors) => {
     await settings.evaluate(() => { testState.failUpdate = false; testState.update = { current_version: '0.1.0', latest_version: '0.2.0', update_available: true }; });
     await settings.locator('#check-updates').click();
     await settings.locator('#settings-download').waitFor();
+    assert.equal(await settings.locator('#settings-download').innerText(), 'View download ↗', 'Without the update key, Download opens the download page');
     await settings.locator('#settings-download').click();
     assert.equal(await settings.evaluate(() => testState.calls.some(c => c.cmd === 'open_about_link' && c.args.destination === 'releases')), true);
     await settings.locator('.settings-body').evaluate(el => { el.scrollTop = el.scrollHeight; });
@@ -306,7 +307,7 @@ module.exports = async (browser, installMock, url, errors) => {
     await page.evaluate(() => { testState.update = { current_version: '0.1.0', latest_version: '0.2.0', update_available: true }; testState.emitUpdate(); });
     await page.locator('#release-download').waitFor();
     await page.locator('#release-download').click();
-    assert.equal(await page.evaluate(() => testState.calls.some(c => c.cmd === 'open_about_link' && c.args.destination === 'releases')), true);
+    assert.equal(await page.evaluate(() => testState.calls.some(c => c.cmd === 'open_settings' && c.args.section === 'updates')), true);
     await page.screenshot({ path: path.join(dir, 'release-notice.png') });
     await page.evaluate(() => { testState.failUpdate = true; window.dispatchEvent(new Event('focus')); });
     assert.equal(await page.locator('#notice').isVisible(), false, 'Background update failures stay quiet');

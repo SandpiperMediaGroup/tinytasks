@@ -17,6 +17,78 @@ Publish only the platforms actually built and verified. When a release omits a p
 link to its last available build in the notes and keep README download links accurate.
 Do not rename or reupload an older platform binary as a new version.
 
+## Cutting a release
+
+1. Merge everything for the release into `main`, with the same version in `Cargo.toml`,
+   `Cargo.lock` and `tauri.conf.json`, and release notes in `docs/releases/vVERSION.md`.
+2. Build the Mac downloads on a Mac from a clean checkout of that `main` commit with
+   `scripts/release-macos.sh` (below). It refuses a dirty checkout and records the commit.
+3. Build the Windows downloads from the same commit, with the workflow or on a Windows PC (below).
+4. Tag that commit and push the tag:
+   `git tag -a vVERSION -m "TinyTasks VERSION" COMMIT && git push origin vVERSION`.
+5. Make a draft GitHub Release from the tag, paste the release notes, attach the downloads,
+   the Mac update archive and `latest.json`, and the combined `SHA256SUMS.txt`.
+6. Sign the Windows update and add it to `latest.json` on the draft ("Signing the Windows update"
+   below). Check GitHub's digests, then publish.
+
+The repository must be public before the first release: the in-app update check and the download
+links read the latest release without signing in.
+
+## In-app updates
+
+About → Check for updates → Download and restart installs a new version in place. The app reads
+`latest.json` from its newest GitHub release (`plugins.updater.endpoints` in `tauri.conf.json`)
+and installs a download only when it's signed with Sandpiper's update key, whose public half is
+`plugins.updater.pubkey`. TinyTasks and TinyNotes share this key and these steps, and
+`scripts/updater-manifest.py` is the same file in both repositories. Updates reach people from
+the first release that includes the updater; anyone on an older version downloads once by hand.
+
+Every release attaches, besides the usual downloads:
+
+- `TinyTasks-VERSION-universal-macos.app.tar.gz`: the stapled Mac app, which the updater unpacks.
+- The Windows `TinyTasks-VERSION-windows-x64-setup.exe`, which the updater runs in passive mode.
+- `latest.json`: the version, release notes, and each platform's download URL and signature.
+
+Never upload the `.sig` files or the private key; the signatures are inside `latest.json`.
+
+### Update key (one time)
+
+The private key signs every update. Anyone holding it can ship an update to every user, and if
+it's lost, installed copies can never update themselves again (people would have to download a
+build with a new public key by hand). Keep it in a password manager and on the release machines
+only, never in a repository.
+
+1. On the Mac, create the key with a password:
+   `npx --yes @tauri-apps/cli@2.13.0 signer generate -w ~/.tauri/sandpiper-updates.key`
+2. Save the password in the login keychain so `release-macos.sh` can sign without asking:
+   `security add-generic-password -a "$USER" -s sandpiper-updates -w`
+3. Save `~/.tauri/sandpiper-updates.key` and its password in the password manager.
+4. On the Windows PC, put the same file at `%USERPROFILE%\.tauri\sandpiper-updates.key`. The
+   script asks for the password, or reads `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+5. Put the public key (`~/.tauri/sandpiper-updates.key.pub`, one line) in `plugins.updater.pubkey`
+   of `tauri.conf.json` in both TinyTasks and TinyNotes, and merge that before the next release.
+
+Until the public key is set, Download opens the download page instead, and `release-macos.sh`
+stops before building.
+
+### Signing the Windows update
+
+After building the NSIS installer (below), from the release commit's checkout, with the Mac
+release's draft already on GitHub:
+
+```powershell
+$v = 'VERSION'
+gh release download "v$v" -p latest.json -D dist --clobber
+copy target\x86_64-pc-windows-msvc\release\bundle\nsis\*-setup.exe "dist\TinyTasks-$v-windows-x64-setup.exe"
+python scripts\updater-manifest.py --sign --version $v --asset "dist\TinyTasks-$v-windows-x64-setup.exe" `
+  --platforms windows-x86_64 --manifest dist\latest.json --notes "docs\releases\v$v.md"
+gh release upload "v$v" "dist\TinyTasks-$v-windows-x64-setup.exe" dist\latest.json --clobber
+```
+
+Sign the exact installer you upload. Before publishing, open `latest.json` on the draft and check
+it lists `darwin-aarch64`, `darwin-x86_64` and `windows-x86_64`, each pointing at this version.
+After publishing, an older copy's About → Check for updates should offer it.
+
 ## Windows releases
 
 The **Windows release artifacts** GitHub Actions workflow accepts an exact `source_ref`
@@ -46,6 +118,16 @@ before publishing the draft release. State whether binaries are signed and ident
 desktop testing limitations. Never run the installer against the development installation as a test.
 
 ## Mac releases from a development Mac
+
+`scripts/release-macos.sh` runs every step in this section, checks each result, and stops on the
+first problem. Run it again after an interruption: it keeps waiting on the saved submission IDs.
+
+```sh
+SIGNING_IDENTITY="Developer ID Application: Name (TEAMID)" NOTARY_PROFILE=profile-name \
+  scripts/release-macos.sh
+```
+
+The steps it follows:
 
 Use a clean, committed checkout with matching versions in `Cargo.toml`, `Cargo.lock`, and
 `tauri.conf.json`. Install Xcode, Rust, Tauri CLI 2, and both `aarch64-apple-darwin` and
@@ -127,6 +209,11 @@ Extract the final ZIP to a fresh directory, repeat signature, ticket, and Gateke
 mount the DMG read-only to verify its app and Applications link, and launch the app for a visual smoke check. Intel compatibility is built into the universal
 binary; report separately whether an Intel Mac was available for runtime testing.
 
+For in-app updates, it then archives the stapled app as `TinyTasks-$VERSION-universal-macos.app.tar.gz`,
+signs it with the update key and writes `latest.json` with `scripts/updater-manifest.py`
+(see "In-app updates"). The archive goes in `SHA256SUMS.txt`; `latest.json` does not, because
+the Windows build adds itself to it.
+
 Publish a GitHub Release tagged `v$VERSION` at the exact source commit, attaching only the
-final DMG, ZIP, and `SHA256SUMS.txt`. Include installation instructions and any testing limitations
+final DMG, ZIP, update archive, `latest.json` and `SHA256SUMS.txt`. Include installation instructions and any testing limitations
 in its notes. Keep submission receipts locally; do not publish credentials or the upload ZIP.

@@ -2074,6 +2074,7 @@ mod tests {
         assert_eq!(list.get(2).unwrap().parent_id, Some(1));
     }
 
+    #[cfg(unix)]
     #[test]
     fn unwritable_archive_retains_the_journal_until_the_move_can_finish() {
         use std::os::unix::fs::PermissionsExt;

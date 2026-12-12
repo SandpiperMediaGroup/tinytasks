@@ -1086,8 +1086,11 @@ let editingId = null;
 let finishEditing = null;
 // While a title or details box is open: takes in that task as it was just saved somewhere else.
 let syncEditing = null;
+// While a title or details box is open: true when nothing was typed in it (and no clash shows).
+let editingIdle = null;
 
-/** The one stretch where `a` and `b` differ: `a` from `from` to `to` becomes `insert`. */
+/** The one stretch where `a` and `b` differ: `a` from `from` to `to` becomes `insert`. Only
+ * used to keep the caret in place when showing text; merging is done line by line by the app. */
 function diffOne(a, b) {
   const max = Math.min(a.length, b.length);
   let p = 0;
@@ -1097,20 +1100,6 @@ function diffOne(a, b) {
   return { from: p, to: a.length - s, insert: b.slice(p, b.length - s) };
 }
 
-/** Both this window (`mine`) and somewhere else (`theirs`) changed the text both started from
- * (`base`): the text with both changes, or null when they changed the same stretch. */
-function mergeText(base, mine, theirs) {
-  if (mine === base || theirs === mine) return theirs;
-  if (theirs === base) return mine;
-  const m = diffOne(base, mine), t = diffOne(base, theirs);
-  const sameSpot = t.from === t.to && m.from === m.to && t.from === m.from;
-  if (t.to <= m.from && !sameSpot) return mine.slice(0, t.from) + t.insert + mine.slice(t.to);
-  if (t.from >= m.to && !sameSpot) {
-    const shift = m.insert.length - (m.to - m.from);
-    return mine.slice(0, t.from + shift) + t.insert + mine.slice(t.to + shift);
-  }
-  return null;
-}
 // Runs once an edit is saved or cancelled (a sticky note waits for this before reloading).
 let afterEditing = [];
 function afterEdit() {
@@ -1138,19 +1127,44 @@ async function startEdit(li, t, field) {
   input.setAttribute("aria-description", "Click away to save. Escape cancels.");
   input.oninput = () => fitEntry(input);
   input.oninput();
+  // Both this box and somewhere else changed the same lines: the bar offers to keep one version
+  // or compare them, and nothing is saved over the other version until then (not on blur,
+  // closing the note or quitting).
+  let conflict = null;
+  const bar = document.createElement("div");
+  bar.className = "edit-conflict";
+  bar.hidden = true;
+  bar.innerHTML = `<p>This task's ${field === "title" ? "title" : "details"} changed somewhere else too, in the same place.</p><div class="edit-conflict-actions"><button type="button" data-act="compare">Compare</button><button type="button" data-act="theirs">Keep theirs</button><button type="button" data-act="mine" class="primary">Keep mine</button></div><pre class="edit-compare" hidden></pre>`;
+  target.append(bar);
+  const renderBar = () => {
+    bar.hidden = !conflict;
+    if (conflict) bar.querySelector(".edit-compare").textContent = conflict.theirs || "(empty)";
+  };
+  bar.onmousedown = e => e.preventDefault(); // keep the caret in the box
+  bar.onclick = e => {
+    e.stopPropagation();
+    const act = e.target.closest("button")?.dataset.act;
+    if (act === "compare") { const pre = bar.querySelector(".edit-compare"); pre.hidden = !pre.hidden; }
+    if (act === "theirs") { conflict = null; finish(false); }
+    if (act === "mine") finish(true, true);
+  };
   let saving = false;
   let savePromise = null;
-  const performFinish = async (save) => {
+  const performFinish = async (save, keepMine) => {
     if (saving || editingId !== t.id || finishEditing !== finish) return false;
     const value = field === "title" ? input.value.trim() : input.value.trimEnd();
-    if (!save || value === t[field]) { editingId = null; render(); afterEdit(); return true; }
+    if (!save) { editingId = null; render(); afterEdit(); return true; }
+    if (conflict && !keepMine) { notice("Keep your version or theirs first."); input.focus(); return false; }
+    if (value === t[field] && !conflict) { editingId = null; render(); afterEdit(); return true; }
     if (field === "title" && !value) { notice("A task needs a title. Esc cancels."); input.focus(); return false; }
     saving = true;
     input.readOnly = true;
     try {
       // Send only the field being edited, preserving concurrent agent changes to other fields,
-      // with the text it started from: if that changed elsewhere meanwhile, nothing is replaced.
-      let list = await invoke("edit_task", { id: t.id, [field]: value, expected: t[field] });
+      // with the text it started from (the app merges changes made elsewhere meanwhile, line by
+      // line) and the task's lasting id, so a replaced list file can't take it into another task.
+      // Keep mine replaces the other version on purpose.
+      let list = await invoke("edit_task", { id: t.id, [field]: value, expected: keepMine ? conflict.theirs : t[field], expectedUid: t.uid ?? null });
       if (noteId != null) list = await invoke("list_note", { id: noteId });
       editingId = null;
       notice("");
@@ -1161,28 +1175,33 @@ async function startEdit(li, t, field) {
       saving = false;
       input.readOnly = false;
       if (String(e).includes("Changed somewhere else while you were editing")) {
-        // Keep what was typed. The newer text becomes the starting point, so saving again is a
-        // deliberate choice to replace it; Escape keeps the newer text instead.
+        // Keep what was typed and show the clash. The text it started from stays as it was, so
+        // nothing saves over the other version until the person picks.
         const fresh = await invoke(noteId != null ? "list_note" : "list", noteId != null ? { id: noteId } : undefined)
           .then(list => list.find(task => task.id === t.id)).catch(() => null);
-        if (fresh) { tasks = tasks.map(task => task.id === fresh.id ? fresh : task); t = fresh; }
-        notice(`This task's ${field === "title" ? "title" : "details"} changed somewhere else while you were editing. Your text is still here: save again to replace the other version, or press Escape to keep it.`);
+        conflict = { theirs: fresh?.[field] ?? "" };
+        renderBar();
       } else notice(`Couldn't save: ${e}`);
       input.focus();
       return false;
     }
   };
-  const finish = save => savePromise || (savePromise = performFinish(save).finally(() => { savePromise = null; }));
+  const finish = (save, keepMine) => savePromise || (savePromise = performFinish(save, keepMine).finally(() => { savePromise = null; }));
   finishEditing = finish;
+  editingIdle = () => !conflict && input.value === (t[field] ?? "");
   // The same task saved in another window (or by an agent) while this box is open: its newer text
-  // comes in here as it's saved, keeping the caret and anything typed. If both changed the same
-  // words, the typing stays and saving says the other version changed (nothing is replaced).
-  syncEditing = fresh => {
+  // comes in here as it's saved, keeping the caret and anything typed (put together line by line
+  // by the app). If both changed the same lines, the clash bar shows.
+  syncEditing = async fresh => {
     if (saving || editingId !== t.id || finishEditing !== finish || !fresh) return;
-    const theirs = fresh[field] ?? "", mine = input.value;
-    if (theirs === (t[field] ?? "")) { t = fresh; return; }
-    const merged = mergeText(t[field] ?? "", mine, theirs);
-    if (merged == null) return;
+    if (t.uid && fresh.uid !== t.uid) return; // now another task: saving will refuse
+    const theirs = fresh[field] ?? "", base = t[field] ?? "", mine = input.value;
+    if (conflict) { conflict = { theirs }; renderBar(); return; }
+    if (theirs === base) { t = fresh; return; }
+    const merged = mine === base ? theirs : await invoke("merge_text", { base, mine, theirs }).catch(() => null);
+    if (saving || editingId !== t.id || finishEditing !== finish) return;
+    if (input.value !== mine) return; // typed meanwhile: saving puts the two together
+    if (merged == null) { conflict = { theirs }; renderBar(); return; }
     t = fresh;
     if (merged === mine) return;
     const d = diffOne(mine, merged), at = i => i <= d.from ? i : i >= d.to ? i + d.insert.length - (d.to - d.from) : d.from + d.insert.length;
@@ -1209,16 +1228,17 @@ let problem = "";
 function update(list) {
   const active = document.activeElement;
   const questionFocus = active?.closest('.question-card') ? { control: active.dataset.control, start: active.selectionStart, end: active.selectionEnd } : null;
+  const before = editingId != null ? JSON.stringify(tasks.find(t => t.id === editingId) ?? null) : null;
   tasks = list;
   lastJson = JSON.stringify(list);
   problem = "";
-  if (editingId != null && finishEditing && document.activeElement?.matches?.(".edit-title, .edit-details")) {
-    const fresh = list.find(t => t.id === editingId);
-    syncEditing?.(fresh);
+  const fresh = editingId != null ? list.find(t => t.id === editingId) : null;
+  // Only a change to the task being edited matters to its open box.
+  if (fresh && finishEditing && JSON.stringify(fresh) !== before && document.activeElement?.matches?.(".edit-title, .edit-details")) {
     // A box left open in a window that isn't in front, with nothing typed in it, closes so the
-    // whole task shows what changed.
-    const box = document.activeElement;
-    if (!document.hasFocus() && fresh && box.value === (box.classList.contains("edit-title") ? fresh.title : fresh.details)) finishEditing(false);
+    // whole task shows what changed. Otherwise the newer text comes into the box.
+    if (!document.hasFocus() && editingIdle?.()) finishEditing(false);
+    else syncEditing?.(fresh);
   }
   if (editingId == null) render();
   if (questionFocus?.control) {
@@ -1414,6 +1434,11 @@ async function flushEdits() {
 }
 // Quitting (tray, menu, ⌘Q) waits for every window to say it saved. A window that couldn't save
 // keeps its text and stops the quit, so nothing typed is thrown away.
+// Closing a sticky note or switching lists: save first, and say whether that worked.
+listen("flush-request", async e => {
+  const ok = await flushEdits();
+  invoke("flush_done", { id: e.payload, ok }).catch(() => {});
+});
 listen("flush-before-quit", async () => {
   const saved = await flushEdits();
   invoke("quit_flushed", { saved }).catch(() => {});

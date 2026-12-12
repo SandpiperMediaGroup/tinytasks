@@ -31,6 +31,25 @@ with tempfile.TemporaryDirectory(prefix='tinytasks-mcp-') as folder:
     def listed(**kwargs):
         return json.loads(call('list_tasks', kwargs))
 
+    def find(task_id):
+        for t in listed():
+            if t['id'] == task_id:
+                return t
+            for s in listed(parent_id=t['id']):
+                if s['id'] == task_id:
+                    return s
+        raise AssertionError(task_id)
+
+    def update(task_id, **fields):
+        t = find(task_id)
+        fields.update(id=task_id, title_was=t['title'])
+        if 'details' in fields:
+            fields['details_was'] = t.get('details') or ''
+        return call('update_task', fields)
+
+    def remove(task_ids):
+        return call('remove_tasks', dict(ids=task_ids, titles=[find(i)['title'] for i in task_ids]))
+
     try:
         request('initialize', dict(clientInfo=dict(name='codex-test'), protocolVersion='2025-06-18'))
         names = {t['name'] for t in request('tools/list', {})['tools']}
@@ -70,9 +89,9 @@ with tempfile.TemporaryDirectory(prefix='tinytasks-mcp-') as folder:
         assert shortcut['items'] == [] and listed() == originals
         call('reorder_subtasks', dict(parent_id=parent, ids=ids[::-1]))
         assert [t['id'] for t in listed(parent_id=parent)] == ids[::-1]
-        call('update_task', dict(id=parent, ordered=False))
+        update(parent, ordered=False)
         assert [t['id'] for t in listed(parent_id=parent)] == ids[::-1]
-        call('update_task', dict(id=parent, ordered=True))
+        update(parent, ordered=True)
         before = task_file.read_text()
         call('reorder_subtasks', dict(parent_id=parent, ids=[ids[0], ids[0], ids[2]]), error=True)
         assert task_file.read_text() == before
@@ -90,14 +109,21 @@ with tempfile.TemporaryDirectory(prefix='tinytasks-mcp-') as folder:
         assert all(t['status'] == 'done' for t in listed(parent_id=parent))
         call('add_tasks', dict(parent_id=parent, tasks=[dict(title='Reopens parent')]))
         assert next(t for t in listed() if t['id'] == parent)['status'] == 'open'
-        call('update_task', dict(id=parent, chat='Moved chat'))
+        update(parent, chat='Moved chat')
         assert all(t['chat'] == 'Moved chat' for t in listed(parent_id=parent))
         # Edits preserve the relationship and positional metadata on disk.
-        call('update_task', dict(id=ids[1], title='Updated secret', details='New details', priority=1))
+        # A stale read changes nothing: wrong title or wrong details are refused.
+        before = task_file.read_text()
+        call('update_task', dict(id=ids[1], title_was='Not this task', priority=1), error=True)
+        call('update_task', dict(id=ids[1], title_was=find(ids[1])['title'], details='X', details_was='old guess'), error=True)
+        call('update_task', dict(id=ids[1], details='X'), error=True)
+        call('remove_tasks', dict(ids=[ids[0]], titles=['Not this task']))
+        assert task_file.read_text() == before
+        update(ids[1], title='Updated secret', details='New details', priority=1)
         assert next(t for t in listed(parent_id=parent) if t['id'] == ids[1])['details'] == 'New details'
-        call('remove_tasks', dict(ids=[ids[0]]))
+        remove([ids[0]])
         assert len(listed(parent_id=parent)) == 4
-        call('remove_tasks', dict(ids=[parent]))
+        remove([parent])
         assert listed() == []
         print('PASS: real MCP desk discovery, review-only suggestions, timed arrangements, compatibility shortcut, atomic validation, unchanged tasks, creation, inherited context, ordering, completion, edits, and cascade deletion.')
     finally:

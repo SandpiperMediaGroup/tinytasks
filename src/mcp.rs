@@ -119,14 +119,18 @@ fn tools() -> Value {
         },
         {
             "name": "update_task",
-            "description": "Edit a task on the user's list (any task, including ones the user added): \
-                reword the title, add details or a link, set the chat, priority or due date, or put it on or take \
-                it off the user's desk. Only the fields you pass change.",
+            "description": "Older tool; prefer update_task_v2, which is guarded by the task's UID. Edit a task on the user's list \
+                (any task, including ones the user added): reword the title, add details or a link, set the chat, priority or \
+                due date, or put it on or take it off the user's desk. Only the fields you pass change. Pass title_was (the \
+                title you read) and, when replacing details, details_was: if the task changed or isn't the same task any \
+                more, nothing is changed and you're asked to list it again.",
             "annotations": { "idempotentHint": true },
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "id": { "type": "integer" },
+                    "title_was": { "type": "string", "description": "The task's title as you last read it." },
+                    "details_was": { "type": "string", "description": "Required with details: the details as you last read them (empty if none)." },
                     "title": { "type": "string" },
                     "details": { "type": "string" },
                     "link": { "type": "string" },
@@ -136,7 +140,7 @@ fn tools() -> Value {
                     "mydesk": { "type": "boolean", "description": "On the user's desk (for today) or not." },
                     "ordered": { "type": "boolean", "description": "For a top-level task: show its subtasks as numbered steps (true) or a checklist (false). Preserves their saved order." }
                 },
-                "required": ["id"]
+                "required": ["id", "title_was"]
             }
         },
         {
@@ -199,12 +203,14 @@ fn tools() -> Value {
         },
         {
             "name": "remove_tasks",
-            "description": "Delete tasks that were added by mistake or are no longer needed. Deleting a parent also deletes its subtasks.",
+            "description": "Delete tasks that were added by mistake or are no longer needed. Deleting a parent also deletes its subtasks. \
+                Pass titles, the title of each task as you read it, in the same order as ids: a task whose title doesn't match \
+                (it changed, or the number is another task now) isn't deleted.",
             "annotations": { "destructiveHint": true },
             "inputSchema": {
                 "type": "object",
-                "properties": { "ids": { "type": "array", "items": { "type": "integer" } } },
-                "required": ["ids"]
+                "properties": { "ids": { "type": "array", "items": { "type": "integer" } }, "titles": { "type": "array", "items": { "type": "string" } } },
+                "required": ["ids", "titles"]
             }
         }
     ]);
@@ -269,7 +275,7 @@ fn call(client: &str, params: &Value) -> Value {
         "suggest_desk" => suggest_desk(client, args),
         "set_desk" => set_desk(client, args),
         "complete_tasks" => for_ids(args, |l, id| l.set_done(id, true), "Checked off"),
-        "remove_tasks" => for_ids(args, |l, id| l.delete(id), "Removed"),
+        "remove_tasks" => remove_tasks(args),
         other => Err(format!("unknown tool: {other}")),
     };
     match res {
@@ -325,9 +331,38 @@ fn add_tasks(client: &str, args: &Value) -> Result<String, String> {
     ))
 }
 
+/// Deletes tasks by id, each only if its title is still the one the agent read, so a stale list
+/// or a replaced file can't make it delete the wrong task.
+fn remove_tasks(args: &Value) -> Result<String, String> {
+    let ids: Vec<i64> = args["ids"].as_array().ok_or("`ids` must be an array")?.iter().filter_map(id_of).collect();
+    let titles: Vec<&str> = args["titles"].as_array().ok_or("`titles` is required: the title of each task as you read it, in the same order as ids")?
+        .iter().map(|v| v.as_str().unwrap_or_default()).collect();
+    if titles.len() != ids.len() { return Err("Give one title per id, in the same order.".into()); }
+    let (hit, skipped) = store::change(|list| {
+        let mut hit = Vec::new();
+        let mut skipped = Vec::new();
+        for (id, want) in ids.iter().zip(&titles) {
+            match list.get(*id) {
+                Some(t) if t.title.trim() != want.trim() => skipped.push(format!("#{id}")),
+                Some(_) => { if list.delete(*id) { hit.push(format!("#{id}")); } }
+                None => {}
+            }
+        }
+        Ok((hit, skipped))
+    })?;
+    let mut out = if hit.is_empty() { "No matching tasks.".to_string() } else { format!("Removed: {}", hit.join(", ")) };
+    if !skipped.is_empty() { out += &format!(" Not removed (changed since you read them; list them again): {}", skipped.join(", ")); }
+    Ok(out)
+}
+
 fn update_task(args: &Value) -> Result<String, String> {
     let id = id_of(&args["id"]).ok_or("`id` must be a task id")?;
     let field = |k: &str| args[k].as_str().map(str::trim);
+    let title_was = args["title_was"].as_str().ok_or("`title_was` is required: the task's title as you read it")?;
+    let details_was = args["details_was"].as_str();
+    if args["details"].is_string() && details_was.is_none() {
+        return Err("Replacing details needs `details_was`, the details as you read them.".into());
+    }
     if field("title") == Some("") {
         return Err("`title` can't be empty".into());
     }
@@ -354,6 +389,10 @@ fn update_task(args: &Value) -> Result<String, String> {
     };
     let ordered = args.get("ordered").map(|v| v.as_bool().ok_or("`ordered` must be true or false")).transpose()?;
     if store::change(|list| {
+        if let Some(t) = list.get(id) {
+            let stale = t.title.trim() != title_was.trim() || details_was.is_some_and(|d| t.details.trim_end() != d.trim_end());
+            if stale { return Err(format!("Task #{id} changed since you read it (or is another task now). Nothing was changed; list it again.")); }
+        }
         if let Some(ordered) = ordered { list.set_subtask_mode(id, ordered)?; }
         Ok(list.update(id, changes))
     })? {

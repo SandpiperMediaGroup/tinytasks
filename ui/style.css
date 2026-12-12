@@ -1129,3 +1129,11 @@ body:not(.sticky-note) .task > .line):active:not(:disabled):not(:has(:is(button,
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='8' y='8' width='12' height='12' rx='2'/%3E%3Cpath d='M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2'/%3E%3C/svg%3E") center / contain no-repeat;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='8' y='8' width='12' height='12' rx='2'/%3E%3Cpath d='M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2'/%3E%3C/svg%3E") center / contain no-repeat;
 }
+
+/* A clash with a change made somewhere else while editing: keep one version, or compare. */
+.edit-conflict { display: block; margin: 6px 0 2px; padding: 8px 10px; border: 1px solid var(--line); border-left: 3px solid var(--danger, #c2492f); border-radius: 8px; font-size: 12.5px; font-weight: normal; white-space: normal; }
+.edit-conflict p { margin: 0 0 6px; }
+.edit-conflict-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.edit-conflict-actions button { padding: 3px 9px; border-radius: 7px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; cursor: pointer; }
+.edit-conflict-actions button.primary { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.edit-compare { margin: 8px 0 0; max-height: 30vh; overflow: auto; white-space: pre-wrap; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }

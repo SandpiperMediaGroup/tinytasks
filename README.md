@@ -207,7 +207,9 @@ configure Claude Desktop. For clients accepting the `mcpServers` JSON format:
 
 Agents get `add_tasks`, `list_tasks`, `update_task`, `complete_tasks`, `remove_tasks` and
 `get_desk`, `suggest_desk`, `set_desk`, plus `reorder_subtasks`. `set_desk` is an untimed
-suggestion shortcut; both desk-writing tools wait for user review. Tool access and remembering
+suggestion shortcut; both desk-writing tools wait for user review. `update_task` needs the title
+(and, when replacing details, the details) the agent last read, and `remove_tasks` needs each
+task's title, so a stale read never overwrites or removes a task the user changed. Tool access and remembering
 to use it are separate steps.
 Save the following in each agent's supported persistent memory or instructions (for example,
 `CLAUDE.md` or `AGENTS.md`, at the scope where you want it to apply):

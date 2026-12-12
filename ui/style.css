@@ -91,13 +91,16 @@ h1 { font-size: 15px; font-weight: 650; margin: 0; letter-spacing: -0.01em; }
 .task.editing > .line { cursor: default; }
 .task.editing > .line:hover { background: none; }
 
+#archive-stuck { margin: 16px 24px; text-align: center; color: var(--soft); font-size: 13px; }
+#archive-stuck[hidden] { display: none; }
+#archive-stuck p { margin: 0 0 10px; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
 #problem { margin: 40px 24px; text-align: center; color: var(--soft); font-size: 13px; }
 #problem[hidden] { display: none; }
 #problem p { margin: 0 0 12px; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
-#problem button {
+#problem button, #archive-stuck button {
   padding: 6px 12px; border-radius: 7px; border: 1px solid var(--line); color: var(--ink);
 }
-#problem button:hover { background: var(--bg-hover); }
+#problem button:hover, #archive-stuck button:hover { background: var(--bg-hover); }
 .tools { display: flex; gap: 2px; }
 
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
@@ -217,6 +220,10 @@ body.resizing-sidebar, body.resizing-sidebar * { cursor: col-resize !important; 
 #sidebar .stickies-eye + .n { margin-left: 4px; }
 #sidebar nav button:hover, #sidebar nav button[aria-current="page"] { background: var(--bg-hover); }
 #sidebar nav button[aria-current="page"] { font-weight: 650; }
+/* A list row hovers as one piece, icon included, like TinyNotes' topic rows; its icon only darkens. */
+.sidebar-list:hover { background: var(--bg-hover); }
+#sidebar nav .sidebar-list > button:hover, #sidebar nav .sidebar-list > button[aria-current="page"] { background: none; }
+#sidebar nav .sidebar-list > .list-icon:hover { color: var(--ink); }
 #sidebar > .menu-sep { margin: 12px 0 7px; flex: none; }
 .sidebar-heading { display: flex; align-items: center; justify-content: space-between; color: var(--muted); padding-left: 8px; font-size: 11px; }
 .sidebar-heading .icon { width: 24px; height: 24px; display: grid; place-items: center; flex: none; padding: 0; }
@@ -594,7 +601,9 @@ body.stack-target::after { content: ""; position: fixed; inset: 0; border: 3px s
 /* Rolled up: only the strip, with the task's title in it. */
 .sticky-note.collapsed { overflow: hidden; }
 .sticky-note.collapsed #note-handle { height: 28px; display: flex; align-items: center; }
-.sticky-note.collapsed #handle-title { display: block; padding: 0 78px 0 56px; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink); pointer-events: none; }
+/* In a stack, the front task's strip shows its title too, like the strips behind it. */
+body.stacked #note-handle { display: flex; align-items: center; }
+.sticky-note.collapsed #handle-title, body.stacked #handle-title { display: block; padding: 0 78px 0 56px; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink); pointer-events: none; }
 .sticky-note.collapsed #note-handle .handle-tools, .sticky-note.collapsed #new-sticky { top: 4px; }
 .sticky-note.collapsed #note-complete { top: 5px; }
 .sticky-note.collapsed #note-handle ~ :not(#note-handle) { display: none !important; }
@@ -915,6 +924,10 @@ body.stack-target::after { content: ""; position: fixed; inset: 0; border: 3px s
 .line, .icon, .menu button, #sidebar nav button, .sidebar-list, .group-head, .link-chip, .property-options button, .settings-actions button, #commands-list button {
   transition: background-color .12s ease, color .12s ease, border-color .12s ease;
 }
+/* A new theme fades its colors in (themes.js). */
+.theme-fading, .theme-fading *, .theme-fading *::before, .theme-fading *::after {
+  transition: background-color .24s ease, color .24s ease, border-color .24s ease, fill .24s ease, stroke .24s ease !important;
+}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
@@ -1118,3 +1131,24 @@ body.sticky-note[data-color="gray"] { --color-bg: var(--sticky-gray); }
 #sticky-menu .swatch[aria-checked="true"] { box-shadow: none; }
 #sticky-menu .swatch[aria-checked="true"]::after { content: ""; width: 12px; height: 7px; margin: 0 0 3px; border: solid var(--ink); border-width: 0 0 2px 2px; transform: rotate(-45deg); }
 #sticky-menu .swatch:focus-visible { outline-offset: -3px; }
+/* ---- Press: something happens the moment the mouse goes down. Quick to press (60 ms), a little
+   slower to let go; no 3D. Uses `scale`, which adds to a button's own transform instead of replacing it. Buttons shrink a touch; rows only darken a step so text never moves.
+   A row doesn't darken while a button inside it is the thing being pressed. ---- */
+:is(.icon, #win-controls button, #sidebar-button, #app-menu, .stack-tab) { transition: background-color .12s ease, color .12s ease, border-color .12s ease, opacity .12s ease, scale .12s ease; }
+:is(.icon, #win-controls button, #sidebar-button, #app-menu, .stack-tab):active:not(:disabled) { scale: .92; transition-duration: .06s; }
+:is(#desk-accept, #desk-decline, .settings-actions button, .welcome-body button, #problem button, #release-download) { transition: background-color .12s ease, color .12s ease, border-color .12s ease, filter .12s ease, scale .12s ease; }
+:is(#desk-accept, #desk-decline, .settings-actions button, .welcome-body button, #problem button, #release-download):active:not(:disabled) { scale: .97; transition-duration: .06s; }
+.theme-card { transition: background-color .12s ease, scale .12s ease; }
+.theme-card:active { scale: .98; transition-duration: .06s; }
+:is(.menu button, #primary-nav > button, .settings-nav .nav-row, #commands-list button, .shortcut-guide summary,
+body:not(.sticky-note) .task > .line):active:not(:disabled):not(:has(:is(button, .check, [role="button"]):active)) {
+  background: color-mix(in srgb, var(--bg-hover), var(--ink) 7%);
+}
+.sidebar-list:has(> button:not(.list-icon):active) { background: color-mix(in srgb, var(--bg-hover), var(--ink) 7%); }
+/* Switches: the knob stretches toward where it's going while pressed. */
+.switch-track::after { transition: transform .15s, width .12s ease; }
+.switch:active input:not(:disabled) + .switch-track::after { width: 20px; transition-duration: .15s, .06s; }
+.switch:active input:checked:not(:disabled) + .switch-track::after { transform: translateX(10px); }
+@media (prefers-reduced-motion: reduce) {
+  :is(.icon, #win-controls button, #sidebar-button, #app-menu, .stack-tab), :is(#desk-accept, #desk-decline, .settings-actions button, .welcome-body button, #problem button, #release-download), .theme-card { scale: none !important; }
+}

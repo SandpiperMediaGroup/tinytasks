@@ -36,9 +36,20 @@ window.tinyAssistants = (() => {
     return el;
   }
 
+  // An answer that never comes would leave a switch halfway; after this long, give up and redraw.
+  const patience = 10000;
+  const answer = (cmd, args) => Promise.race([
+    invoke(cmd, args),
+    new Promise((_, fail) => setTimeout(() => fail(new Error("timeout")), patience)),
+  ]);
+
+  // Draws the switches from what the settings files say now, and returns that. Only the latest
+  // drawing lands, so a slow answer can't put back switches that no longer match.
   async function render(list, status) {
+    const turn = list.dataset.turn = String(Number(list.dataset.turn || 0) + 1);
     let access = { on: true, apps: [] };
     try { access = await invoke("ai_access"); } catch (err) { status.textContent = String(err); status.hidden = false; }
+    if (list.dataset.turn !== turn) return access;
     const say = text => { status.textContent = text; status.hidden = !text; };
     const redo = () => render(list, status);
     list.replaceChildren();
@@ -47,7 +58,8 @@ window.tinyAssistants = (() => {
       access.on ? "Connected apps can read your tasks and add new ones."
         : access.problem ? `Off: ${access.problem} Turn it on or off to fix it.` : "Off. No app can read or change your tasks.",
       toggle("Let AI assistants use your tasks", access.on, async input => {
-        try { await invoke("set_ai_access", { on: input.checked }); say(""); } catch (err) { say(String(err)); }
+        input.disabled = true;
+        try { await answer("set_ai_access", { on: input.checked }); say(""); } catch (err) { say(err.message === "timeout" ? "TinyTasks didn't finish changing AI access. Try again." : String(err)); }
         redo();
       })));
 
@@ -64,17 +76,29 @@ window.tinyAssistants = (() => {
     for (const app of apps) {
       const on = app.status !== "off";
       const detail = !on ? "Off" : app.status === "outdated" ? "On, but set up for another copy of TinyTasks. Turn off and on to fix." : "On";
+      let appRow;
       const control = toggle(app.name, on, async input => {
-        try {
-          await invoke("set_assistant", { id: app.id, on: input.checked });
-          say(input.checked ? `${app.name} can now use your tasks. ${app.after}` : `${app.name} no longer has TinyTasks.`);
-        } catch (err) { say(String(err)); }
-        redo();
+        // The words beside a switch always say what it shows: while TinyTasks changes the app's
+        // settings, the switch waits and says so; afterwards both come from the file again.
+        const want = input.checked;
+        input.disabled = true;
+        appRow.querySelector(".assistant-state").textContent = want ? "Turning on…" : "Turning off…";
+        let error = "";
+        try { await answer("set_assistant", { id: app.id, on: want }); }
+        catch (err) { error = err.message === "timeout" ? `TinyTasks didn't finish changing ${app.name}'s settings. Try again.` : String(err); }
+        const now = (await redo()).apps.find(a => a.id === app.id);
+        if (!error && now && (now.status !== "off") !== want) {
+          error = want ? `TinyTasks couldn't add itself to ${app.name}'s settings. Try again, or add it by hand with the setup below.`
+            : `TinyTasks couldn't remove itself from ${app.name}'s settings. Try again.`;
+        }
+        say(error || (want ? `${app.name} can now use your tasks. ${app.after}` : `${app.name} no longer has TinyTasks.`));
       });
       control.querySelector("input").disabled = !access.on;
-      group.appendChild(row("assistant-row", app.name, detail, control));
+      appRow = row("assistant-row", app.name, detail, control);
+      group.appendChild(appRow);
     }
     list.appendChild(group);
+    return access;
   }
   return { render };
 })();

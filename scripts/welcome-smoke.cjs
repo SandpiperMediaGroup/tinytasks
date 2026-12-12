@@ -43,7 +43,7 @@ function installMock() {
             { id: 'cursor', name: 'Cursor', found: false, status: 'off', after: '' }] };
           return structuredClone(testState.assistants);
         case 'set_ai_access': testState.assistants.on = a.on; return null;
-        case 'set_assistant': testState.assistants.apps.find(x => x.id === a.id).status = a.on ? 'on' : 'off'; return null;
+        case 'set_assistant': if (testState.assistantDelay) await new Promise(r => setTimeout(r, testState.assistantDelay)); if (testState.assistantNoop) return null; testState.assistants.apps.find(x => x.id === a.id).status = a.on ? 'on' : 'off'; return null;
         default: return null;
       }
     } },
@@ -97,6 +97,21 @@ const ui = name => pathToFileURL(path.join(__dirname, '..', 'ui', name)).href;
     assert.equal(await welcome.isDisabled('.assistant-row:has-text("Claude") input'), true, 'app switches wait for the main switch');
     assert.equal(await welcome.evaluate(() => testState.assistants.on), false);
     await welcome.click('.assistant-master .switch');
+    await welcome.waitForSelector('.assistant-apps:not(.off)');
+    // While the app's settings change, the words beside the switch say so, and the switch waits.
+    await welcome.evaluate(() => { testState.assistantDelay = 400; });
+    await welcome.click('.assistant-row:has-text("Claude") .switch');
+    await welcome.waitForSelector('.assistant-row:has-text("Claude") .assistant-state:text-is("Turning off…")');
+    assert.equal(await welcome.isDisabled('.assistant-row:has-text("Claude") input'), true, 'the switch waits for the answer');
+    await welcome.waitForSelector('.assistant-row:has-text("Claude") .assistant-state:text-is("Off")');
+    assert.equal(await welcome.isChecked('.assistant-row:has-text("Claude") input'), false);
+    // A change that didn't reach the file: the switch goes back to what the file says, with a reason.
+    await welcome.evaluate(() => { testState.assistantDelay = 0; testState.assistantNoop = true; });
+    await welcome.click('.assistant-row:has-text("Claude") .switch');
+    await welcome.waitForSelector('#assistants-status:has-text("couldn\'t add itself to Claude")');
+    assert.equal(await welcome.isChecked('.assistant-row:has-text("Claude") input'), false, 'the switch matches the file');
+    assert.equal(await welcome.textContent('.assistant-row:has-text("Claude") .assistant-state'), 'Off');
+    await welcome.evaluate(() => { testState.assistantNoop = false; });
     await welcome.click('#copy-setup');
     assert.match(await welcome.evaluate(() => window.testClipboard), /"tinytasks"/);
     await welcome.click('#ai-done');
@@ -132,10 +147,12 @@ const ui = name => pathToFileURL(path.join(__dirname, '..', 'ui', name)).href;
     for (const theme of await main.evaluate(() => tinyThemes.catalog.map(t => t.id))) {
       for (const mode of ['light', 'dark']) {
         await main.evaluate(([t, m]) => { tinyThemes.select(t); tinyThemes.setMode(m); }, [theme, mode]);
+        await main.waitForFunction(() => !document.documentElement.classList.contains('theme-fading')); // colors fade in first
         const c = await colors(main);
         for (const [what, [fg, bg]] of c.page) if (ratio(fg, bg) < 4.5) failures.push(`${theme} ${mode} ${what} ${ratio(fg, bg).toFixed(2)}`);
         assert.equal(c.main, c.listBg, `${theme} ${mode}: the task list sits on its own surface`);
         await note.waitForFunction(([t, m]) => document.documentElement.dataset.theme === t && document.documentElement.dataset.scheme === m, [theme, mode]);
+        await note.waitForFunction(() => !document.documentElement.classList.contains('theme-fading'));
         const sticky = await note.evaluate(() => ({ strip: getComputedStyle(document.querySelector('#note-handle')).backgroundColor, body: getComputedStyle(document.body).backgroundImage + ' ' + getComputedStyle(document.body).backgroundColor,
           surface: getComputedStyle(document.documentElement).getPropertyValue('--note-surface').trim(),
           want: (() => { const el = document.createElement('i'); el.style.background = 'var(--note-strip)'; document.body.append(el); const c = getComputedStyle(el).backgroundColor; el.remove(); return c; })() }));

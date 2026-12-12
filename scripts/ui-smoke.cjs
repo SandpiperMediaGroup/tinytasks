@@ -8,6 +8,11 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 (async () => {
   const browser = await chromium.launch({ headless: true, executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE });
   try {
+    // Rows glide and views fade (ui/motion.js). Measurements in these checks would land mid-glide,
+    // so every window here runs with reduced motion unless it asks otherwise; motion-interactions
+    // turns motion on to check it.
+    const newContext = browser.newContext.bind(browser);
+    browser.newContext = (options = {}) => newContext({ reducedMotion: 'reduce', ...options });
     const context = await browser.newContext({ viewport: { width: 360, height: 620 }, colorScheme: 'dark' });
     const installMock = () => {
       const now = Date.now() / 1000;
@@ -97,6 +102,8 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
             return structuredClone(testState.update);
           }
           if (cmd === 'location') return { short: 'This computer', folder: '/tmp/tinytasks-test' };
+          if (cmd === 'archive_problem') return testState.archiveStuck || null;
+          if (cmd === 'set_aside_archive') { testState.archiveStuck = null; return 'The unfinished archive was set aside.'; }
           if (cmd === 'list_chats') return [...new Set([...testState.chats, ...tasks.map(t => t.chat)])];
           if (['rename_list', 'archive_list', 'delete_list'].includes(cmd)) {
             if (testState.failLists) throw new Error('File unavailable');
@@ -191,12 +198,26 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
       assert.deepEqual(errors, []);
       return;
     }
+    if (process.env.MOTION_INTERACTIONS_ONLY) {
+      await require('./motion-interactions.cjs')(browser, installMock, url, errors);
+      assert.deepEqual(errors, []);
+      return;
+    }
     if (process.env.SIDEBAR_INTERACTIONS_ONLY) {
       await require('./sidebar-interactions.cjs')(browser, installMock, url, errors);
       assert.deepEqual(errors, []);
       return;
     }
     await page.goto(url);
+    // An archive that couldn't finish shows above the list, which still shows, and can be set aside.
+    await page.waitForSelector('.task');
+    await page.evaluate(() => { testState.archiveStuck = 'An interrupted archive move needs attention.'; });
+    await page.locator('#archive-stuck .retry').evaluate(b => b.click());
+    await page.waitForSelector('#archive-stuck:not([hidden])');
+    assert.ok(await page.locator('.task').count() > 0);
+    await page.locator('#archive-stuck .set-aside').click();
+    await page.waitForSelector('#archive-stuck', { state: 'hidden' });
+    assert.ok(await page.evaluate(() => testState.calls.some(c => c.cmd === 'set_aside_archive')));
     const taskAction = async (app, task, action) => {
       await task.locator(':scope > .line').hover();
       await task.locator(':scope > .line .more').click();
@@ -932,6 +953,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     await require('./sidebar-interactions.cjs')(browser, installMock, url, errors);
     await require('./desk-interactions.cjs')(browser, installMock, url, errors);
     await require('./scroll-interactions.cjs')(browser, installMock, url, errors);
+    await require('./motion-interactions.cjs')(browser, installMock, url, errors);
     assert.deepEqual(errors, []);
     console.log('PASS: display/group persistence, editing and retry, notes, subtasks, My desk, drag/keyboard order, grouping and ordering in both directions, per-view layouts, preference migration, progress, compact alignment, hover/focus controls, narrow layout, themes, settings keyboard access, theme persistence and note syncing, shared task menus, context-click and keyboard actions, growing task/subtask entry, resizing, and composition handling.');
   } finally { await browser.close(); }

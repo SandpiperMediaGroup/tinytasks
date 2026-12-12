@@ -43,7 +43,8 @@ body {
 
 header {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  padding: 12px 10px 8px 16px;
+  --head-top: 12px; --head-bottom: 8px; --head-left: 16px; --head-gap: 8px;
+  padding: var(--head-top) 10px var(--head-bottom) var(--head-left);
   border-bottom: 1px solid var(--line);
 }
 h1 { font-size: 15px; font-weight: 650; margin: 0; letter-spacing: -0.01em; }
@@ -160,6 +161,24 @@ main { flex: 1; min-width: 0; overflow-y: auto; padding: 0 0 16px; container-typ
   background: var(--side-surface); color: var(--ink); border-right: 1px solid var(--line);
 }
 #sidebar input { color: var(--page-ink); background: var(--page-bg); }
+/* The sidebar's color runs up through the title bar: the header's first stretch is the sidebar's
+   own top, with the window buttons, the menu button and the sidebar button on it. The view
+   title starts over the list, lined up with its rows. Without the sidebar the header is as before. */
+/* The app hides the sidebar below 720px; the same media query here keeps the header in step on
+   the very frame a resize crosses it, before the app's own change handler runs. */
+.head-side { display: contents; }
+@media (min-width: 720px) {
+body.with-sidebar .head-side {
+  --ink: var(--side-ink); --soft: var(--side-muted); --muted: var(--side-muted); --bg-hover: var(--side-hover);
+  --accent: var(--side-accent); --line: color-mix(in srgb, var(--side-ink) 12%, transparent);
+  background: var(--side-surface); color: var(--ink); border-right: 1px solid var(--line);
+  display: flex; align-items: center; gap: var(--head-gap); flex: none; align-self: stretch;
+  width: clamp(140px, var(--sidebar-width, 220px), min(400px, 45vw));
+  margin: calc(-1 * var(--head-top)) calc(16px - var(--head-gap)) calc(-1px - var(--head-bottom)) calc(-1 * var(--head-left));
+  padding-left: var(--head-left);
+}
+body.with-sidebar #view-title { margin-left: 0; }
+}
 body:not(.sticky-note) > header, body:not(.sticky-note) main { background: var(--list-bg); }
 #sidebar-resizer { position: absolute; z-index: 5; top: 0; bottom: 0; left: calc(clamp(140px, var(--sidebar-width, 220px), min(400px, 45vw)) - 3px); width: 6px; cursor: col-resize; touch-action: none; background: transparent; }
 #sidebar-resizer:focus-visible { outline: 1px solid var(--accent); outline-offset: -2px; }
@@ -728,7 +747,7 @@ body.stack-target::after { content: ""; position: fixed; inset: 0; border: 3px s
 .appearance-mode input:focus-visible + span { outline: 2px solid var(--ink); outline-offset: 3px; }
 
 /* The macOS window controls and app controls share one native title-bar row. */
-.mac-titlebar > header { height: 44px; min-height: 44px; flex: none; padding: 0 10px 0 86px; gap: 6px; }
+.mac-titlebar > header { height: 44px; min-height: 44px; flex: none; --head-top: 0px; --head-bottom: 0px; --head-left: 86px; --head-gap: 6px; padding: 0 10px 0 86px; gap: 6px; }
 .mac-titlebar #sidebar-button { margin-left: 0; }
 .mac-titlebar #view-title { transform: translateY(1px); }
 .mac-titlebar .settings-header { height: 44px; min-height: 44px; padding: 0 10px 0 94px; }
@@ -738,7 +757,7 @@ body.stack-target::after { content: ""; position: fixed; inset: 0; border: 3px s
 
 /* Windows and Linux: one 44px bar is the title bar. It drags the window, double-click maximizes,
    and its own minimize, maximize and close buttons use the theme's colors. */
-.own-titlebar > header { height: 44px; min-height: 44px; flex: none; padding: 0 0 0 6px; gap: 4px; }
+.own-titlebar > header { height: 44px; min-height: 44px; flex: none; --head-top: 0px; --head-bottom: 0px; --head-left: 6px; --head-gap: 4px; padding: 0 0 0 6px; gap: 4px; }
 .own-titlebar #sidebar-button { margin-left: 0; }
 .own-titlebar #view-title { margin-left: 4px; }
 #win-controls { display: flex; align-self: stretch; flex: none; margin-left: 4px; }

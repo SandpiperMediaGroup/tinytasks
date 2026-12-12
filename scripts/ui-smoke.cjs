@@ -701,7 +701,9 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
       const geometry = await headerGeometry();
       assert.ok(geometry.viewRight <= geometry.toolsLeft && geometry.toolsRight <= width);
       if (width === 360) assert.ok(geometry.toolsLeft - geometry.viewRight <= 8, 'Windows list titles should use the available title-bar width');
-      if (width >= 720) assert.equal(geometry.titleWidth, geometry.titleFullWidth, 'A wide Windows window should show the whole list title');
+      // With the sidebar open its color runs up through the title bar and the title starts over the
+      // list, so at 720px a very long list name may end in an ellipsis; a wide window shows it whole.
+      if (width >= 1120) assert.equal(geometry.titleWidth, geometry.titleFullWidth, 'A wide Windows window should show the whole list title');
     }
     await windowsContext.close();
     const actionTask = actions.locator('.task[data-task-id="1"]');

@@ -693,6 +693,7 @@ function renderSidebar() {
   if (reorderingList) return;
   $("sidebar").hidden = !sidebarVisible || !sidebarWidth.matches || noteId != null;
   $("sidebar-resizer").hidden = $("sidebar").hidden;
+  document.body.classList.toggle("with-sidebar", !$("sidebar").hidden);
   $("sidebar-resizer").setAttribute("aria-valuenow", Math.round($("sidebar").getBoundingClientRect().width || sidebarPixels));
   const sidebarLabel = sidebarVisible ? "Hide sidebar" : "Show sidebar";
   $("sidebar-button").title = sidebarLabel; $("sidebar-button").setAttribute("aria-label", sidebarLabel);

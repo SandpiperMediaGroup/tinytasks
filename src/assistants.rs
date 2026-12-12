@@ -92,7 +92,11 @@ fn unreadable(path: &Path) -> String {
 }
 
 fn read_json(path: &Path) -> Res<Option<Map<String, Value>>> {
-    let Some(text) = read_text(path)? else { return Ok(None) };
+    parse_json(path, read_text(path)?.as_deref())
+}
+
+fn parse_json(path: &Path, text: Option<&str>) -> Res<Option<Map<String, Value>>> {
+    let Some(text) = text else { return Ok(None) };
     if text.trim().is_empty() { return Ok(Some(Map::new())); }
     match serde_json::from_str::<Value>(&text) {
         Ok(Value::Object(map)) => Ok(Some(map)),
@@ -101,7 +105,11 @@ fn read_json(path: &Path) -> Res<Option<Map<String, Value>>> {
 }
 
 fn read_toml(path: &Path) -> Res<Option<toml_edit::DocumentMut>> {
-    let Some(text) = read_text(path)? else { return Ok(None) };
+    parse_toml(path, read_text(path)?.as_deref())
+}
+
+fn parse_toml(path: &Path, text: Option<&str>) -> Res<Option<toml_edit::DocumentMut>> {
+    let Some(text) = text else { return Ok(None) };
     text.parse::<toml_edit::DocumentMut>().map(Some).map_err(|_| unreadable(path))
 }
 
@@ -130,14 +138,24 @@ fn status_of(path: &Path, format: Format, exe: &str) -> &'static str {
     }
 }
 
-fn save(path: &Path, existed: bool, text: String) -> Res<()> {
+/// The app wrote its settings file between TinyTasks reading it and replacing it.
+const CHANGED: &str = "changed while TinyTasks was editing it";
+
+/// Replaces a settings file with `text`, made from `original` (the file as it was read, None if
+/// it didn't exist). If the file no longer matches `original` (the app saved its own settings
+/// meanwhile), nothing is written, so the app's change isn't lost. The version replaced is kept
+/// as `<name>.bak`.
+fn save(path: &Path, original: Option<&str>, text: String) -> Res<()> {
     if let Some(dir) = path.parent() { std::fs::create_dir_all(dir).map_err(|e| e.to_string())?; }
-    if existed {
+    if read_text(path)?.as_deref() != original {
+        return Err(format!("{} {CHANGED}.", path.display()));
+    }
+    if let Some(original) = original {
         let mut backup = path.as_os_str().to_owned();
         backup.push(".bak");
         let backup = PathBuf::from(backup);
         let failed = |e: std::io::Error| format!("Couldn't back up {}: {e}", path.display());
-        crate::fsutil::replace(&backup, &std::fs::read(path).map_err(failed)?).map_err(failed)?;
+        crate::fsutil::replace(&backup, original.as_bytes()).map_err(failed)?;
         // The copy is as private as the settings file it copies.
         #[cfg(unix)]
         std::fs::set_permissions(&backup, std::fs::metadata(path).map_err(failed)?.permissions()).map_err(failed)?;
@@ -146,10 +164,22 @@ fn save(path: &Path, existed: bool, text: String) -> Res<()> {
 }
 
 /// Adds (`Some(exe)`) or removes (`None`) TinyTasks in one settings file, keeping everything else.
+/// If the app saves the file at the same moment, TinyTasks reads it again and redoes its change.
 fn set_file(path: &Path, format: Format, exe: Option<&str>) -> Res<()> {
+    let mut tries = 0;
+    loop {
+        match set_file_once(path, format, exe) {
+            Err(e) if e.contains(CHANGED) && tries < 3 => tries += 1,
+            r => return r,
+        }
+    }
+}
+
+fn set_file_once(path: &Path, format: Format, exe: Option<&str>) -> Res<()> {
+    let original = read_text(path)?;
     match format {
         Format::Json { key, typed } => {
-            let existing = read_json(path)?;
+            let existing = parse_json(path, original.as_deref())?;
             if existing.is_none() && exe.is_none() { return Ok(()); }
             let mut map = existing.clone().unwrap_or_default();
             let servers = map.entry(key).or_insert_with(|| json!({}));
@@ -162,10 +192,10 @@ fn set_file(path: &Path, format: Format, exe: Option<&str>) -> Res<()> {
                 }
                 None => { if servers.remove("tinytasks").is_none() { return Ok(()); } }
             }
-            save(path, existing.is_some(), serde_json::to_string_pretty(&Value::Object(map)).map_err(|e| e.to_string())? + "\n")
+            save(path, original.as_deref(), serde_json::to_string_pretty(&Value::Object(map)).map_err(|e| e.to_string())? + "\n")
         }
         Format::Toml => {
-            let existing = read_toml(path)?;
+            let existing = parse_toml(path, original.as_deref())?;
             if existing.is_none() && exe.is_none() { return Ok(()); }
             let mut doc = existing.clone().unwrap_or_default();
             if doc.get("mcp_servers").is_some_and(|s| !s.is_table_like()) { return Err(unreadable(path)); }
@@ -188,7 +218,7 @@ fn set_file(path: &Path, format: Format, exe: Option<&str>) -> Res<()> {
                     if removed.is_none() { return Ok(()); }
                 }
             }
-            save(path, existing.is_some(), doc.to_string())
+            save(path, original.as_deref(), doc.to_string())
         }
     }
 }
@@ -220,8 +250,14 @@ pub fn ai_access() -> Res<AiAccess> {
     Ok(AiAccess { on: state == Ok(true), apps, problem: state.err() })
 }
 
+/// Only Settings and the first-start window change which AI apps can reach TinyTasks.
+fn settings_window(window: &tauri::WebviewWindow) -> Res<()> {
+    if matches!(window.label(), "settings" | "welcome") { Ok(()) } else { Err("Only Settings can change this.".into()) }
+}
+
 #[tauri::command]
-pub fn set_ai_access(on: bool) -> Res<()> {
+pub fn set_ai_access(window: tauri::WebviewWindow, on: bool) -> Res<()> {
+    settings_window(&window)?;
     set_access_in(&access_file(), on)
 }
 
@@ -231,7 +267,8 @@ fn set_access_in(path: &Path, on: bool) -> Res<()> {
 }
 
 #[tauri::command]
-pub fn set_assistant(id: String, on: bool) -> Res<()> {
+pub fn set_assistant(window: tauri::WebviewWindow, id: String, on: bool) -> Res<()> {
+    settings_window(&window)?;
     let target = targets().into_iter().find(|t| t.id == id).ok_or("Unknown app.")?;
     let file = target.file.ok_or("Couldn't find your home folder.")?;
     let exe = executable()?;
@@ -334,5 +371,23 @@ mod tests {
         let toml = temp("badtoml", "config.toml");
         std::fs::write(&toml, "this is = = not toml").unwrap();
         assert!(set_file(&toml, Format::Toml, Some("/x")).is_err());
+    }
+
+    #[test]
+    fn an_app_saving_its_settings_meanwhile_is_not_overwritten() {
+        let dir = std::env::temp_dir().join(format!("tinytasks-assist-race-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("settings.json");
+        std::fs::write(&path, "{\"theme\":\"dark\"}").unwrap();
+        // TinyTasks read one version; the app wrote another before TinyTasks saved.
+        let read_by_us = std::fs::read_to_string(&path).unwrap();
+        std::fs::write(&path, "{\"theme\":\"light\",\"new\":1}").unwrap();
+        assert!(save(&path, Some(&read_by_us), "{}".into()).unwrap_err().contains(CHANGED));
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "{\"theme\":\"light\",\"new\":1}");
+        // set_file reads again and keeps the app's change.
+        set_file(&path, MCP, Some("/x/tinytasks")).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains("\"new\": 1") && text.contains("/x/tinytasks"), "{text}");
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

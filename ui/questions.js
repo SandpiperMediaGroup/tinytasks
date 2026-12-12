@@ -5,12 +5,11 @@ class QuestionController {
     this.tasks = tasks;
     const sequence = ++this.sequence, views = [];
     try {
-      for (let i = 0; i < tasks.length; i += 200) {
-        const result = await this.invoke('get_task_questions', { taskRefs: tasks.slice(i, i + 200).map(t => ({ id: t.id, uid: t.uid || null })) });
-        if (sequence !== this.sequence) return;
-        if (this.storeId && result.store_uuid !== this.storeId) this.drafts.clear();
-        this.storeId = result.store_uuid; views.push(...(result.questions || []));
-      }
+      // One call for every task: the file is read once, however long the list is.
+      const result = await this.invoke('get_task_questions', { taskRefs: tasks.map(t => ({ id: t.id, uid: t.uid || null })) });
+      if (sequence !== this.sequence) return;
+      if (this.storeId && result.store_uuid !== this.storeId) this.drafts.clear();
+      this.storeId = result.store_uuid; views.push(...(result.questions || []));
       if (sequence !== this.sequence) return;
       this.views = views; this.patch();
     } catch (e) { this.onError(`Couldn't load questions: ${e}`); }

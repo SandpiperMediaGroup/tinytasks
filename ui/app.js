@@ -1670,7 +1670,7 @@ taskMenu.onclick = async e => {
 // ---- sticky note colors ----
 // Like Windows Sticky Notes: a row of colors in a sticky note's ⋯, and Color in a task's menu. The
 // color is kept on the task's line as @color(purple); the main window shows tasks the same.
-const COLORS = [["", "Default"], ["yellow", "Yellow"], ["green", "Green"], ["pink", "Pink"], ["purple", "Purple"], ["blue", "Blue"], ["gray", "Gray"]];
+const COLORS = [["", "Theme color"], ["yellow", "Yellow"], ["green", "Green"], ["pink", "Pink"], ["purple", "Purple"], ["blue", "Blue"], ["gray", "Gray"]];
 for (const box of document.querySelectorAll(".swatches")) {
   box.innerHTML = COLORS.map(([id, name]) => `<button type="button" class="swatch" role="menuitemradio" aria-checked="false" data-color="${id}" title="${name}" aria-label="${name}" style="--sw: var(${id ? `--sticky-${id}` : "--theme-note-surface"})"></button>`).join("");
   box.onclick = async e => {

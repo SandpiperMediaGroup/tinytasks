@@ -277,7 +277,7 @@ function installMock() {
     const tinted = await colored.evaluate(() => getComputedStyle(document.body).backgroundColor);
     await colored.locator('#sticky-color').click();
     assert.equal(await colored.locator('#sticky-menu .swatch').count(), 7);
-    assert.equal(await colored.locator('#sticky-menu .swatch[aria-checked="true"]').getAttribute('title'), 'Default');
+    assert.equal(await colored.locator('#sticky-menu .swatch[aria-checked="true"]').getAttribute('title'), 'Theme color');
     const colorsBox = await colored.locator('#sticky-menu').boundingBox();
     assert.ok(colorsBox.x >= 0 && colorsBox.x + colorsBox.width <= 220, 'the colors fit on a little sticky note');
     await colored.waitForTimeout(250);
@@ -301,7 +301,7 @@ function installMock() {
     await row.waitFor();
     const rowBg = await row.evaluate(el => getComputedStyle(el).backgroundColor);
     await row.locator(':scope > .line .title').click({ button: 'right' });
-    assert.equal(await mainColors.locator('#task-menu .color-row > span').textContent(), 'Color');
+    assert.equal(await mainColors.locator('#task-menu .color-row .swatch').count(), 7, 'the same color bar as on a sticky note');
     await mainColors.waitForTimeout(250);
     await mainColors.screenshot({ path: path.join(__dirname, '..', 'artifacts', 'sticky-colors', '03-task-menu.png') });
     await mainColors.locator('#task-menu .swatch[data-color="pink"]').click();

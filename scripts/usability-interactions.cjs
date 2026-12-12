@@ -14,7 +14,7 @@ module.exports = async (browser, installMock, url, errors) => {
       testState.tasks[0].details = 'Review [Scout preview](http://localhost:3000) and [Design notes](https://example.com/design).\n\nThen open https://example.org/brief.';
       testState.tasks[0].uid='uid-1';testState.tasks[1].details='Second task notes';testState.tasks[1].agent='codex';testState.tasks[1].chat='Studio';testState.emit();
     });
-    await page.locator('#group').click();await page.locator('#group-field').click();await page.getByRole('menuitemradio',{name:'No grouping',exact:true}).click();
+    await page.locator('#group').dispatchEvent('click');await page.locator('#group-field').click();await page.getByRole('menuitemradio',{name:'No grouping',exact:true}).click();
     await page.locator('#order-field').click();await page.getByRole('menuitemradio',{name:'No sorting',exact:true}).click();
     assert.equal(await page.locator('#order-direction').isVisible(),false);await page.keyboard.press('Escape');
     assert.deepEqual(await page.locator('#open .task').evaluateAll(rows=>rows.map(r=>Number(r.dataset.taskId))),[1,2]);

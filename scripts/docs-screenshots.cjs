@@ -74,7 +74,7 @@ async function addMacWindowControls(page) {
     await page.screenshot({ animations: 'disabled', path: path.join(output, 'tasks-light.png') });
     await page.evaluate(() => { tinyThemes.select('midnight'); tinyThemes.setMode('dark'); });
     await page.screenshot({ animations: 'disabled', path: path.join(output, 'tasks-dark.png') });
-    await page.locator('#group').click();
+    await page.locator('#group').dispatchEvent('click');
     await page.screenshot({ animations: 'disabled', path: path.join(output, 'grouping.png') });
     await page.keyboard.press('Escape');
     await parent.locator(':scope > .line').click({ button: 'right' });

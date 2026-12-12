@@ -239,7 +239,7 @@ pub struct Assistant {
 pub struct AiAccess { on: bool, apps: Vec<Assistant>, problem: Option<String> }
 
 #[tauri::command]
-pub fn ai_access() -> Res<AiAccess> {
+pub async fn ai_access() -> Res<AiAccess> {
     let exe = executable()?;
     let apps = targets().into_iter().map(|t| {
         let status = t.file.as_ref().map(|f| status_of(f, t.format, &exe)).unwrap_or("off");
@@ -255,8 +255,10 @@ fn settings_window(window: &tauri::WebviewWindow) -> Res<()> {
     if matches!(window.label(), "settings" | "welcome") { Ok(()) } else { Err("Only Settings can change this.".into()) }
 }
 
+// These commands run off the main thread (async), so a slow disk can't stall the windows while
+// the switch waits for its answer.
 #[tauri::command]
-pub fn set_ai_access(window: tauri::WebviewWindow, on: bool) -> Res<()> {
+pub async fn set_ai_access(window: tauri::WebviewWindow, on: bool) -> Res<()> {
     settings_window(&window)?;
     set_access_in(&access_file(), on)
 }
@@ -267,7 +269,7 @@ fn set_access_in(path: &Path, on: bool) -> Res<()> {
 }
 
 #[tauri::command]
-pub fn set_assistant(window: tauri::WebviewWindow, id: String, on: bool) -> Res<()> {
+pub async fn set_assistant(window: tauri::WebviewWindow, id: String, on: bool) -> Res<()> {
     settings_window(&window)?;
     let target = targets().into_iter().find(|t| t.id == id).ok_or("Unknown app.")?;
     let file = target.file.ok_or("Couldn't find your home folder.")?;

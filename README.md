@@ -102,7 +102,7 @@ Drag the empty header space to move the window.
   shows the title, details, and subtasks while they fit, with the task row's list, due date, and
   priority along the bottom (click them as you would in the list). When a task doesn't fit, links and
   details fold to one line and the last subtasks into **+N more**; click that to grow the note. Resize a note to
-  show more or less, and double-click its bottom-right corner to make it a little square again.
+  show more or less, and double-click any corner (or click **Show less**) to make it a little square again.
   Each list tints its notes with its own color.
 - **Display properties** (the sliders at the top right) lets you show or hide ID, agent,
   chat, priority, due date, added/completed time, and a details preview. Choices are remembered.

@@ -82,7 +82,7 @@ if (noteId == null) {
 if (noteId != null) {
   const handle = $("note-handle");
   handle.addEventListener("pointerdown", e => {
-    if (e.button !== 0 || e.target.closest("button, input, textarea, .check, #note-complete")) return;
+    if (e.button !== 0 || e.target.closest("button, input, textarea, .check, #note-complete") || atCorner(e)) return;
     // A press and drag moves it, and letting go over another sticky note stacks them.
     e.preventDefault();
     dragSticky(e);
@@ -99,7 +99,12 @@ if (noteId != null) {
   };
   // Double-click the bottom-right corner: back to the default size.
   $("size-reset").hidden = false;
-  $("size-reset").addEventListener("dblclick", resetStickySize);
+  // Double-click any corner (the corners of the page, where resizing starts).
+  addEventListener("dblclick", e => {
+    if (!atCorner(e)) return;
+    e.preventDefault(); e.stopPropagation();
+    resetStickySize();
+  }, true);
   // On Windows the corner you grab is outside the page, so the app passes its double-click on.
   listen("size-reset", e => { if (e.payload === myLabel) resetStickySize(); });
   addEventListener("resize", () => fitSticky());
@@ -366,8 +371,15 @@ function fitStack(before) {
 }
 
 /** A strip: a click brings that task forward; a drag moves the whole stack, like the front strip. */
+/** Whether a pointer event is on one of the window's corners (within 10px of both edges). */
+function atCorner(e) {
+  const n = 10;
+  return (e.clientX <= n || e.clientX >= innerWidth - n) && (e.clientY <= n || e.clientY >= innerHeight - n);
+}
+
 function tabDown(e) {
-  if (e.button !== 0) return;
+  // A corner is for double-clicking back to the default size, not for picking a task.
+  if (e.button !== 0 || atCorner(e)) return;
   const tab = e.currentTarget, id = tab.dataset.id, x0 = e.screenX, y0 = e.screenY;
   let moved = false;
   const move = ev => { if (!moved && Math.hypot(ev.screenX - x0, ev.screenY - y0) > 4) { moved = true; endPreview(); } };

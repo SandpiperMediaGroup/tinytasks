@@ -611,6 +611,7 @@ fn open_about_link(destination: &str) -> Res<()> {
         "timecal" => "https://trytimecal.com",
         "releases" => crate::updates::RELEASES_URL,
         "agent-setup" => "https://github.com/SandpiperMediaGroup/tinytasks/blob/main/docs/agent-setup.md",
+        "feedback" => "https://github.com/SandpiperMediaGroup/tinytasks/issues/new",
         _ => return Err("Unknown About link.".into()),
     };
     open::that_detached(url).map_err(|e| e.to_string())

@@ -48,14 +48,15 @@ header {
   border-bottom: 1px solid var(--line);
 }
 h1 { font-size: 15px; font-weight: 650; margin: 0; letter-spacing: -0.01em; }
-#count { color: var(--muted); font-weight: 500; margin-left: 4px; }
 
-/* The header title is a plain label: views and settings live in the menus. */
-#view-title { flex: 1; min-width: 0; display: flex; align-items: center; }
+/* The header title is a plain label: views and settings live in the menus. When the header gets
+   tight the title gives way first (an ellipsis, then nothing); the controls always stay. */
+#view-title { flex: 1; min-width: 0; display: flex; align-items: center; overflow: hidden; container-type: inline-size; }
+@container (max-width: 44px) { #view-title > * { visibility: hidden; } }
 #heading { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #heading-icon { display: inline-flex; flex: none; margin-right: 5px; }
 #heading-icon .agent-badge, #heading-icon .nav-icon { width: 16px; height: 16px; }
-#count, .tools, #sidebar-button, #app-menu { flex-shrink: 0; }
+.tools, #sidebar-button, #app-menu { flex-shrink: 0; }
 /* Windows and Linux: the app's own icon opens the menu, as in TinyNotes and other frameless apps. */
 .own-titlebar #app-menu { margin-right: -2px; }
 #app-menu img { width: 18px; height: 18px; display: block; pointer-events: none; }
@@ -815,16 +816,6 @@ body.stacked #note-handle { display: flex; align-items: center; }
   .own-titlebar #view-title, .own-titlebar #win-controls { margin-left: 2px; }
 }
 @media (max-width: 320px) { .own-titlebar #sidebar-button { display: none; } }
-/* When the header gets tight, grouping and display properties give their room to the title, as in
-   TinyNotes. Only the buttons go: View > Grouping and Ordering and Display Properties still open them. */
-@media (max-width: 519px) {
-  .own-titlebar > header #group, .own-titlebar > header #display { display: none; }
-  .own-titlebar > header .tools > .menu-wrap { margin-left: -2px; }
-}
-@media (max-width: 439px) {
-  .mac-titlebar > header #group, .mac-titlebar > header #display { display: none; }
-  .mac-titlebar > header .tools > .menu-wrap { margin-left: -2px; }
-}
 /* Settings and Basics get the same slim bar with only a close button. */
 .own-titlebar .settings-header { height: 40px; min-height: 40px; padding: 0 0 0 16px; }
 .own-titlebar .settings-header .spacer { flex: 1; align-self: stretch; }
@@ -938,7 +929,7 @@ body.stacked #note-handle { display: flex; align-items: center; }
    One-line labels center on their capital letters rather than the font's line box, so text sits
    level with icons and badges whatever the system font. The padding and negative margin keep
    descenders visible inside clipped labels; where text-box isn't supported they cancel out. */
-#heading, #count, #sidebar nav .nav-label, #sidebar .n, .sidebar-heading > button, .menu button, #commands-list button {
+#heading, #sidebar nav .nav-label, #sidebar .n, .sidebar-heading > button, .menu button, #commands-list button {
   text-box: trim-both cap alphabetic;
 }
 #heading, #sidebar nav .nav-label { padding-block: 4px; margin-block: -4px; }

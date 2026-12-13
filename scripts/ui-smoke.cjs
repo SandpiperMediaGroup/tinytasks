@@ -243,7 +243,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     assert.equal(await page.locator('.stamp').count(), 0);
     assert.match(await first.locator('.time').getAttribute('title'), /^Added /);
     assert.equal(await first.locator('.time-sub').getAttribute('title'), await first.locator('.time').getAttribute('title'));
-    await page.locator('#display').dispatchEvent('click');
+    await page.locator('#display').click();
     await page.locator('[data-property="priority"]').click();
     assert.equal(await first.locator('.line > .row-status > .prio').isVisible(), false);
     await page.locator('[data-property="id"]').click();
@@ -344,7 +344,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     await taskAction(page, first, 'open-note');
     assert.equal(await page.evaluate(() => testState.calls.filter(c => c.cmd === 'open_note' && c.args.id === 1).length), 1);
 
-    await page.locator('#display').dispatchEvent('click');
+    await page.locator('#display').click();
     await page.screenshot({ path: '/tmp/tinytasks-display.png' });
     await page.setViewportSize({ width: 280, height: 520 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
@@ -426,7 +426,6 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     await task(3).locator(':scope > .line').click({ button: 'right' });
     assert.equal(await firstSubtask.isVisible(), false);
     await sub.keyboard.press('Escape');
-    assert.equal(await sub.locator('#count').innerText(), '2');
     await sub.mouse.move(0, 0);
     assert.equal(await opacity(head.locator('.mode-chip')), '1');
     await head.locator('.add-subtask').focus();
@@ -492,7 +491,6 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     await task(3).locator(':scope > .line > .check').click();
     assert.match(await task(1).locator(':scope > .line > .check').getAttribute('title'), /1 of 3/);
     assert.equal(await task(3).isVisible(), true);
-    assert.equal(await sub.locator('#count').innerText(), '2');
     await sub.setViewportSize({ width: 360, height: 760 });
     await sub.mouse.move(0, 0);
     await sub.screenshot({ path: '/tmp/tinytasks-subtasks.png' });
@@ -544,7 +542,6 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     await desk.evaluate(() => testState.menu('view:desk'));
     const deskChild = desk.locator('#open > section > ul > .task[data-task-id="4"]');
     assert.equal(await desk.locator('.task[data-task-id="1"], .task[data-task-id="3"], .task[data-task-id="5"]').count(), 0);
-    assert.equal(await desk.locator('#count').innerText(), '2');
     await deskChild.locator(':scope > .line').focus();
     await desk.keyboard.press('Enter');
     assert.equal(await deskChild.locator('.parent-context').innerText(), 'Connect the payment flow');
@@ -564,7 +561,6 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     assert.equal(await desk.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await taskAction(desk, deskChild, 'set-desk');
     assert.equal(await deskChild.count(), 0);
-    assert.equal(await desk.locator('#count').innerText(), '1');
     await desk.evaluate(() => {
       testState.tasks.find(t => t.id === 4).mydesk = true;
       testState.tasks.find(t => t.id === 1).mydesk = true;
@@ -573,7 +569,6 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     await desk.locator('.task[data-task-id="1"] > .line').focus();
     await desk.keyboard.press('Enter');
     assert.equal(await desk.locator('.task[data-task-id="4"]').count(), 1);
-    assert.equal(await desk.locator('#count').innerText(), '3');
     await deskChild.locator(':scope > .line > .check').click();
     await deskChild.waitFor({ state: 'detached' });
     assert.equal(await desk.evaluate(() => testState.tasks.find(t => t.id === 1).done_at), null);
@@ -614,7 +609,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
       await layout.locator(`#layout-options [data-value="${value}"]`).click();
     };
     const roots = () => layout.locator('#open > section > ul > .task').evaluateAll(els => els.map(el => Number(el.dataset.taskId)));
-    await layout.locator('#group').dispatchEvent('click');
+    await layout.locator('#group').click();
     assert.equal(await layout.locator('#group-menu .layout-setting').count(), 2);
     assert.equal(await layout.locator('#group-menu select').count(), 0);
     await layout.locator('#group-field').focus();
@@ -663,7 +658,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     await layout.keyboard.press('Enter');
     const steps = () => layout.locator('.task[data-task-id="11"] .subtask').evaluateAll(els => els.map(el => Number(el.dataset.taskId)));
     assert.deepEqual(await steps(), [18, 17]);
-    await layout.locator('#group').dispatchEvent('click');
+    await layout.locator('#group').click();
     await chooseLayout('#order-field', 'name');
     assert.deepEqual(await steps(), [18, 17]);
     await layout.locator('#order-direction').click();
@@ -693,7 +688,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     assert.equal(await layout.locator('#group-field').getAttribute('data-value'), 'none');
     assert.equal(await layout.locator('#order-field').getAttribute('data-value'), 'completed');
     assert.deepEqual(await roots(), [16, 15]);
-    await layout.locator('#group').dispatchEvent('click');
+    await layout.locator('#group').click();
     await layout.locator('#order-field').click();
     assert.equal(await layout.locator('#layout-options [data-value="completed"]').getAttribute('aria-checked'), 'true');
     await layout.keyboard.press('Escape');
@@ -748,7 +743,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     await windowsPage.locator('.task').first().waitFor();
     assert.equal(await windowsPage.locator('body').evaluate(el => el.classList.contains('mac-titlebar')), false);
     const headerGeometry = () => windowsPage.evaluate(() => {
-      const heading = document.getElementById('heading'), view = document.getElementById('count');
+      const heading = document.getElementById('heading'), view = document.getElementById('view-title');
       const tools = document.querySelector('header .tools').getBoundingClientRect();
       return { titleWidth: heading.clientWidth, titleFullWidth: heading.scrollWidth,
         viewRight: view.getBoundingClientRect().right, toolsLeft: tools.left, toolsRight: tools.right, viewport: innerWidth };
@@ -759,10 +754,8 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
         await windowsPage.evaluate(view => testState.menu(`view:${view}`), view);
         const geometry = await headerGeometry();
         // The header is the title bar here, with window buttons; at the 280px minimum a long
-        // view name may end in an ellipsis, but nothing overlaps. At 360px, "All Completed" may
-        // too while the grouping and display buttons still show in the narrow header.
-        const crowded = width < 520 && view === 'done' && await windowsPage.locator('#group').isVisible();
-        if (width >= 360 && !crowded) assert.ok(geometry.titleWidth >= geometry.titleFullWidth, `Windows ${view} title is truncated at ${width}px`);
+        // view name may end in an ellipsis, but nothing overlaps and the controls all stay.
+        if (width >= 360 && view !== 'done') assert.ok(geometry.titleWidth >= geometry.titleFullWidth, `Windows ${view} title is truncated at ${width}px`);
         assert.ok(geometry.viewRight <= geometry.toolsLeft && geometry.toolsRight <= width, `Windows header controls overlap at ${width}px`);
       }
     }
@@ -783,12 +776,12 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
       // list, so at 720px a very long list name may end in an ellipsis; a wide window shows it whole.
       if (width >= 1120) assert.equal(geometry.titleWidth, geometry.titleFullWidth, 'A wide Windows window should show the whole list title');
     }
-    // A narrow header drops the grouping and display buttons so the title keeps its room, as in
-    // TinyNotes; the View menu still opens both.
-    for (const [width, shown] of [[420, false], [519, false], [520, true]]) {
+    // A narrow header keeps the grouping and display buttons: the title gives way first.
+    for (const width of [280, 360, 420, 520]) {
       await windowsPage.setViewportSize({ width, height: 620 });
-      assert.equal(await windowsPage.locator('#group').isVisible(), shown, `Grouping button at ${width}px`);
-      assert.equal(await windowsPage.locator('#display').isVisible(), shown, `Display button at ${width}px`);
+      assert.equal(await windowsPage.locator('#group').isVisible(), true, `Grouping button at ${width}px`);
+      assert.equal(await windowsPage.locator('#display').isVisible(), true, `Display button at ${width}px`);
+      assert.equal(await windowsPage.locator('#view-title #count').count(), 0, 'The header shows no count');
     }
     await windowsPage.setViewportSize({ width: 420, height: 620 });
     await windowsPage.evaluate(() => testState.menu('grouping'));

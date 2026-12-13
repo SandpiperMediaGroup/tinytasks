@@ -667,7 +667,6 @@ function renderNow() {
     section.append(list);
     $("open").append(section);
   }
-  $("count").textContent = open.length || "";
   $("problem").hidden = !problem;
   $("problem").querySelector("p").textContent = problem;
   $("empty").hidden = open.length > 0 || completed.length > 0 || !form.hidden || !!problem;

@@ -1,13 +1,14 @@
 """Exercise the real MCP binary with isolated task and state folders.
-Run after cargo build: python3 scripts/mcp-smoke.py
+Run after cargo build: python3 scripts/mcp-smoke.py [path to the tinytasks binary]
 """
 import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 
-binary = Path(os.environ.get('TINYTASKS_SMOKE_BINARY', Path(__file__).resolve().parents[1] / 'target/debug/tinytasks'))
+binary = Path(sys.argv[1] if len(sys.argv) > 1 else os.environ.get('TINYTASKS_SMOKE_BINARY', Path(__file__).resolve().parents[1] / 'target/debug/tinytasks'))
 with tempfile.TemporaryDirectory(prefix='tinytasks-mcp-') as folder:
     task_file = Path(folder) / 'tasks.md'
     env = dict(os.environ, TINYTASKS_DATA_DIR=folder, TINYTASKS_FILE=str(task_file), TINYTASKS_NO_LAUNCH='1')

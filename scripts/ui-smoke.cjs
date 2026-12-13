@@ -38,6 +38,16 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
         event: { listen: async (event, callback) => { listeners[event] = callback; } },
         core: { invoke: async (cmd, args = {}) => {
           window.testState.calls.push({ cmd, args });
+          if (cmd === testState.holdNext) {
+            testState.holdNext = null;
+            await new Promise((resolve, reject) => {
+              testState.release = (fail = false) => {
+                delete testState.release;
+                if (fail) reject(new Error('File unavailable'));
+                else resolve();
+              };
+            });
+          }
           const t = tasks.find(t => t.id === args.id);
           if (cmd === 'list' && testState.delayListOnce) {
             const delay = testState.delayListOnce, snapshot = structuredClone(tasks); testState.delayListOnce = 0;
@@ -269,6 +279,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     assert.equal(await first.locator('textarea').inputValue(), 'Updated task title');
     await first.locator('textarea').press('Enter');
     await page.waitForFunction(() => document.querySelector('.title-text')?.textContent === 'Updated task title');
+    assert.equal(await first.locator('.title-text').evaluate(el => el === document.activeElement), true);
     assert.equal(await page.evaluate(() => testState.tasks[0].details), 'Changed by an agent');
     assert.deepEqual(await page.evaluate(() => testState.calls.find(c => c.cmd === 'edit_task').args), { id: 1, title: 'Updated task title', expected: 'Connect the payment flow', expectedUid: null });
     await first.locator('.line').focus();
@@ -276,7 +287,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     assert.equal(await first.locator('.body').isVisible(), true);
     await first.locator('.title-text').click();
     await first.locator('textarea').fill('Switch directly between fields');
-    await first.locator('.body').click();
+    await first.locator('.body').click({ delay: 100 });
     await first.locator('.edit-details').waitFor();
     assert.equal(await first.locator('.title-text').innerText(), 'Switch directly between fields');
     await first.locator('textarea').fill('Discard me');
@@ -292,6 +303,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     await first.locator('textarea').fill('Saved on blur');
     await page.locator('header').click({ position: { x: 170, y: 5 } });
     await page.waitForFunction(() => document.querySelector('.title-text')?.textContent === 'Saved on blur');
+    assert.equal(await first.locator('.title-text:focus').count(), 1, 'clicking blank space leaves focus on the saved title');
 
     // Failed writes preserve the draft so retrying is possible.
     await page.evaluate(() => { testState.failSave = true; });
@@ -461,6 +473,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     await task(4).locator('textarea').fill('Open the environment settings. Add STRIPE_KEY, then redeploy.');
     await task(4).locator('textarea').press('Control+Enter');
     await sub.waitForFunction(() => testState.tasks.find(t => t.id === 4).details.startsWith('Open the environment'));
+    assert.equal(await task(4).locator('.body').evaluate(el => el === document.activeElement), true);
     // Blank details gutters collapse only their own task, not the parent or active controls.
     await task(4).locator(':scope > .details > .details-inner > .details-pad').click({ position: { x: 5, y: 5 } });
     assert.equal(await task(4).locator(':scope > .line').getAttribute('aria-expanded'), 'false');
@@ -490,7 +503,9 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     assert.deepEqual(await order(), [5, 4, 3]);
     await head.locator('.mode-chip').click();
     await task(3).locator(':scope > .line > .check').click();
-    assert.match(await task(1).locator(':scope > .line > .check').getAttribute('title'), /1 of 3/);
+    assert.match(await task(1).locator(':scope > .line > .check').getAttribute('aria-label'), /1 of 3/);
+    assert.match(await task(1).locator(':scope > .line .subtask-count').getAttribute('title'), /1 of 3/);
+    assert.equal(await task(1).locator('button[title]:not(.subtask-count)').count(), 0);
     assert.equal(await task(3).isVisible(), true);
     assert.equal(await sub.locator('#count').innerText(), '2');
     await sub.setViewportSize({ width: 360, height: 760 });

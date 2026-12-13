@@ -125,7 +125,10 @@ module.exports = async (browser, installMock, url, errors) => {
       if(!cancel){await page.locator('#desk-time-dialog').waitFor();assert.equal(await handle('end').evaluate(el=>el===document.activeElement),true);}
     };
     assert.equal(await page.locator('#desk-time-save,#desk-time-cancel').count(),0);
-    await openTime(3);await adjust('move','ArrowRight');await dialog.getByRole('button', { name: 'Clear time', exact: true }).press('Enter');await saved();assert.deepEqual(await item(3,true),{start:null,duration:null});assert.equal(await page.evaluate(()=>testState.desk.items.some(i=>i.id===3)),false);
+    await openTime(3);
+    assert.equal(await page.locator('.desk-time[title], .desk-marker[title], .check[title]').count(), 0);
+    assert.match(await handle('move').getAttribute('title'), /^Move time block \(↑\/↓ 15 min, (?:⌥|Alt\+)↑\/↓ 1 min\)$/);
+    await adjust('move','ArrowRight');await dialog.getByRole('button', { name: 'Clear time', exact: true }).press('Enter');await saved();assert.deepEqual(await item(3,true),{start:null,duration:null});assert.equal(await page.evaluate(()=>testState.desk.items.some(i=>i.id===3)),false);
     await dismiss();await page.locator('#desk-decline').click();await page.locator('#desk-review').waitFor({state:'hidden'});assert.equal(await rows.count(),2);assert.deepEqual(await item(2),{start:'10:30',duration:45});assert.equal(await page.evaluate(()=>JSON.stringify(testState.tasks)===JSON.stringify(originalTasks)),true);
     // Explicit 12-hour formatting even in a locale that defaults to 24-hour time.
     await openTime(4);assert.match(await dialog.locator('.desk-arc-time-line').first().innerText(),/12:30\s*pm/i);await dismiss();

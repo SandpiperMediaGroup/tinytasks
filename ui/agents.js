@@ -71,7 +71,7 @@ function agentInfo(raw) {
   return { icon: null, name: raw || "Agent" };
 }
 
-function agentIcon(raw) {
+function agentIcon(raw, showName = false) {
   const { icon, name } = agentInfo(raw);
   const ns = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(ns, "svg");
@@ -94,7 +94,7 @@ function agentIcon(raw) {
   }
   const wrap = document.createElement("span");
   wrap.className = "agent-badge";
-  wrap.title = name;
+  if (showName) wrap.title = name;
   wrap.appendChild(svg);
   return wrap;
 }

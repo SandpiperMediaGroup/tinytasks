@@ -225,14 +225,12 @@ function fitSticky() {
     // Grown by "+N more": "Show less" takes it back to the default size.
     if (stickyGrown && innerHeight > STICKY.HEIGHT + stickyStack.length * STICKY.TAB + 4) {
       const less = Object.assign(document.createElement("button"), { id: "sticky-more", type: "button", textContent: "Show less" });
-      less.title = "Back to the default size";
       less.onclick = e => { e.stopPropagation(); resetStickySize(); };
       place(less);
     }
     return;
   }
   const more = Object.assign(document.createElement("button"), { id: "sticky-more", type: "button", textContent: "More" });
-  more.title = "Make the sticky note big enough to show everything";
   more.onclick = e => { e.stopPropagation(); growSticky(); };
   place(more);
   let hidden = 0;
@@ -376,7 +374,6 @@ async function renderStack() {
     b.className = "stack-tab";
     b.dataset.id = id;
     b.textContent = all.find(t => t.id === Number(id))?.title || "Task";
-    b.title = "Click to bring to front. Right-click to unstack.";
     b.style.zIndex = String(i + 1);
     // Each task keeps its own color in a stack.
     b.style.setProperty("--tab-bg", stickyTone(all.find(t => t.id === Number(id))));

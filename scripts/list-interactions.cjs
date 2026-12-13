@@ -154,7 +154,8 @@ module.exports = async (browser, installMock, url, errors) => {
     assert.equal(await page.evaluate(() => testState.tasks[0].agent), 'claude');
     await page.locator('#list-nav [data-chat="Later"] .list-icon').click();
     await page.locator('#list-icon-agent button').click();
-    assert.equal(await page.locator('#list-nav [data-chat="Later"] .agent-badge').getAttribute('title'), 'Claude');
+    assert.equal(await page.locator('#list-nav [data-chat="Later"] .agent-badge').getAttribute('title'), null);
+    assert.equal(await page.locator('#list-icon-menu [title]').count(), 0);
     await page.locator('#list-nav [data-chat="Later"] .list-icon').click();
     await page.locator('#list-icon-options [aria-label="rocket"]').click();
     // New empty lists have a real creation action and an independent entry field.

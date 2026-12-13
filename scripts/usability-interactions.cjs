@@ -56,8 +56,8 @@ module.exports = async (browser, installMock, url, errors) => {
       assert.equal(await controls.evaluate(el=>getComputedStyle(el).opacity),'1');
       assert.deepEqual(await line(2).boundingBox(),before);
       assert.deepEqual(await row(2).locator('.title').boundingBox(),titleBefore);
-      const placement=await row(2).evaluate(el=>({hover:el.querySelector('.row-hover-controls').getBoundingClientRect().right,status:el.querySelector('.row-status').getBoundingClientRect().left}));
-      assert.ok(placement.hover<placement.status, `Hover controls expand left over the title at ${width}px`);
+      const placement=await controls.boundingBox();
+      assert.ok(placement.x >= titleBefore.x + titleBefore.width, `Hover controls clear the title at ${width}px`);
       await page.mouse.move(0,0);await line(2).focus();
       assert.equal(await controls.evaluate(el=>getComputedStyle(el).opacity),'1');
       assert.equal(await row(2).locator('.src .chat').innerText(),'Studio');
@@ -72,14 +72,13 @@ module.exports = async (browser, installMock, url, errors) => {
     }
     await page.setViewportSize({width:1000,height:760});
     await open(1);assert.equal(await row(1).locator('.link-chip').count(),3);
-    assert.equal(await row(1).locator('.body > p').count(),2);
-    assert.equal(await row(1).locator('.body > p').nth(1).evaluate(el=>getComputedStyle(el).marginTop),'12px');
+    assert.equal(await row(1).locator('.body').textContent(), 'Review Scout preview and Design notes.\n\nThen open https://example.org/brief.');
     assert.equal(await row(1).locator(':scope > .details > .details-inner > .details-pad').evaluate(el=>getComputedStyle(el).paddingTop),'6px');
     const detailGap=await row(1).evaluate(el=>el.querySelector('.body').getBoundingClientRect().top-el.querySelector(':scope > .line .text').getBoundingClientRect().bottom);
     assert.ok(Math.abs(detailGap-16)<=1, `Combined title/details spacing: ${detailGap}`);
     const chip=row(1).getByRole('button',{name:'Open Scout preview',exact:true});await page.mouse.move(0,0);await chip.hover();
-    await page.waitForTimeout(200);assert.equal(await page.locator('#link-chip-tooltip').count(),0);
-    await page.locator('#link-chip-tooltip').waitFor();assert.equal(await page.locator('#link-chip-tooltip').textContent(),'http://localhost:3000');
+    assert.equal(await chip.getAttribute('aria-description'),'http://localhost:3000');
+    assert.equal(await chip.getAttribute('title'),null);
     await chip.click();assert.equal(await page.evaluate(()=>testState.calls.filter(c=>c.cmd==='open_detail_link').at(-1).args.url),'http://localhost:3000');
     assert.equal(await line(1).getAttribute('aria-expanded'),'true');assert.equal(await row(1).locator('.more').getAttribute('title'),null);
     for(let i=0;i<20;i++){await open(i%2?1:2);assert.equal(await page.locator('#open > section > ul > .task.open').count(),1);}
@@ -149,6 +148,6 @@ module.exports = async (browser, installMock, url, errors) => {
     }
     fs.mkdirSync('artifacts/usability',{recursive:true});await page.setViewportSize({width:360,height:760});
     await page.screenshot({path:'artifacts/usability/compact-no-properties.png'});
-    console.log('PASS: usability, single branch, no sorting, link chips/delayed tooltips, questions/drafts/retry, cleanup, desk lamps/status and guide.');
+    console.log('PASS: usability, single branch, no sorting, link chips, questions/drafts/retry, cleanup, desk lamps/status and guide.');
   } finally {await context.close();}
 };

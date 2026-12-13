@@ -80,13 +80,18 @@ h1 { font-size: 15px; font-weight: 650; margin: 0; letter-spacing: -0.01em; }
 #release-download:hover { color: var(--ink); text-decoration: underline; }
 .sticky-note #release-notice { display: none; }
 /* Editing a task in place */
+.edit-surface { position: relative; }
+.edit-surface > span { visibility: hidden; }
+.trailing-newline::after { content: "\200b"; }
 .edit-title, .edit-details {
-  width: 100%; border: 0; outline: 0; padding: 0; margin: 0;
-  display: block; resize: none; overflow: hidden;
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  border: 0; outline: 0; padding: 0; margin: 0;
+  display: block; resize: none; overflow: auto; scrollbar-width: none;
+  white-space: inherit; overflow-wrap: inherit;
+  box-shadow: inset 0 -1px var(--accent);
   background: none; font: inherit; color: inherit;
   user-select: text; -webkit-user-select: text;
 }
-.edit-title { border-bottom: 1px solid var(--accent); padding-bottom: 1px; }
 .edit-details::placeholder { color: var(--muted); }
 .task.editing > .line { cursor: default; }
 .task.editing > .line:hover { background: none; }
@@ -425,7 +430,7 @@ body:not(.desk-view):not(.sticky-note) #open > section > ul > .task::after {
 .check.has-progress:hover::after, .task.checking > .line > .check::after { opacity: 0; }
 
 .text { min-width: 0; flex: 1; }
-.title { overflow-wrap: anywhere; }
+.title { overflow-wrap: anywhere; white-space: pre-wrap; }
 .title-text, .body { cursor: text; }
 .title-text { user-select: text; -webkit-user-select: text; }
 .placeholder { color: var(--muted); }
@@ -450,7 +455,6 @@ body:not(.desk-view):not(.sticky-note) #open > section > ul > .task::after {
   .title { flex: 0 1 auto; min-width: 0; }
   .sub { flex: 0 1 auto; flex-wrap: wrap; margin-top: 0; }
   .preview, .parent-context { flex-basis: 100%; order: 2; }
-  .text:has(.edit-title) .title { flex-basis: 100%; }
 }
 
 .agent-badge { flex: none; display: inline-grid; width: 14px; height: 14px; color: var(--muted); }
@@ -556,6 +560,8 @@ body:not(.desk-view):not(.sticky-note) #open > section > ul > .task::after {
   background: none; color: var(--ink); font: inherit;
 }
 #new-title::placeholder { color: var(--muted); }
+.retry-entry { display: block; padding: 6px 14px; text-align: left; overflow-wrap: anywhere; color: var(--danger); }
+.retry-entry:hover { text-decoration: underline; }
 
 /* Property chips mirror the compact controls in the list. */
 #display-menu { width: 246px; padding: 8px; }
@@ -769,7 +775,6 @@ body.stacked #note-handle { display: flex; align-items: center; }
 .shortcut-list kbd { display: inline-block; padding: 1px 4px; min-width: 19px; text-align: center; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; background: var(--bg-menu); color: var(--ink); font: 10px/17px system-ui, sans-serif; white-space: nowrap; }
 
 /* Notes keep the same typography and alignment while editing. */
-.sticky-note .edit-title { border: 0; padding: 0; }
 .sticky-note .note-root > .details > .details-inner > .details-pad { padding-left: 14px; }
 .sticky-note .note-root > .details .subtasks { margin-left: 28px; }
 #note-complete { position: absolute; left: 10px; top: 3px; }
@@ -852,15 +857,18 @@ body.stacked #note-handle { display: flex; align-items: center; }
 .line:hover > .row-status .desk-membership, .line:focus-within > .row-status .desk-membership { opacity: 1; }
 .desk-membership svg { width: 16px; height: 18px; }
 
-/* Preserve display properties; only the hover controls overlay the title. */
+/* The indicators occupy their own slot alongside the other status items. */
 .compact-row > .line { align-items: flex-start; }
 .compact-row > .line > .check { align-self: flex-start; }
 .compact-row .sub { flex-wrap: wrap; }
 .compact-row .time-sub { display: none; }
 .compact-row > .line > .row-status .time:not(:empty) { display: inline; }
 .compact-row.desk-timed > .line > .row-status .time { display: none; }
-.row-hover-controls { position: absolute; right: 100%; top: 0; margin-right: 8px; display: flex; align-items: center; gap: 8px; width: max-content; height: 20px; z-index: 2; isolation: isolate; opacity: 0; pointer-events: none; }
-.row-hover-controls::before { content: ''; position: absolute; inset: -3px -3px -3px -18px; z-index: -1; background: linear-gradient(90deg, transparent, var(--bg) 18px); pointer-events: none; }
+.row-hover-controls { display: flex; align-items: center; gap: 8px; height: 20px; opacity: 0; pointer-events: none; }
+@container (max-width: 360px) {
+  .compact-row .row-status { gap: 4px; }
+  .row-hover-controls { gap: 2px; }
+}
 .row-status .row-hover-controls .details-indicator, .row-status .row-hover-controls .desk-membership { opacity: 1; pointer-events: inherit; }
 .line:hover > .row-status .row-hover-controls, .line:focus-within > .row-status .row-hover-controls { opacity: 1; pointer-events: auto; }
 @media (hover: none) { .row-hover-controls { opacity: 1; pointer-events: auto; } }
@@ -872,7 +880,6 @@ body.stacked #note-handle { display: flex; align-items: center; }
 .link-chip { max-width: 100%; padding: 4px 9px; border: 1px solid color-mix(in srgb, var(--muted) 25%, transparent); border-radius: 7px; background: var(--bg-hover); color: var(--ink); font-size: 12px; overflow-wrap: anywhere; text-align: left; }
 .link-chip::after { content: ' ↗'; opacity: .6; }
 .link-chip:hover, .link-chip:focus-visible { border-color: var(--muted); }
-.link-chip-tooltip { position: fixed; z-index: 10000; max-width: min(460px, calc(100vw - 16px)); padding: 6px 9px; border-radius: 6px; background: var(--bg-menu); color: var(--ink); box-shadow: 0 3px 18px #0003; overflow-wrap: anywhere; font-size: 11px; pointer-events: none; }
 .question-card { max-width: 70ch; margin: 16px 0 8px; padding: 0; border: 0; cursor: default; }
 .question-status { color: var(--muted); font-size: 11px; }
 .question-prompt { margin: 6px 0 12px; font-size: 13px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -900,8 +907,6 @@ body.stacked #note-handle { display: flex; align-items: center; }
 .question-card label .question-recommended { display: inline; margin-left: 6px; font-size: 10px; }
 
 .body { margin: 0; }
-.body > p { margin: 0; }
-.body > p + p { margin-top: 12px; }
 .details-pad > .subtasks { margin: 16px 0 0; }
 .detail-links { margin: 16px 0; }
 
@@ -1066,13 +1071,11 @@ body.stacked #note-handle { display: flex; align-items: center; }
 .sticky-note .note-root > .line .title { font-size: 14.5px; line-height: 1.3; font-weight: 600; }
 .sticky-note .note-root > .details > .details-inner > .details-pad { padding-top: 2px; padding-bottom: 0; }
 .sticky-note .note-root > .details .body { font-size: 12.5px; line-height: 1.4; color: var(--muted); }
-.sticky-note .note-root > .details .body.placeholder { display: none; }
-.sticky-note .note-root.editing > .details .body { display: block; }
+.sticky-note .note-root:not(:hover, :focus-within) > .details .body.placeholder { opacity: 0; }
 .sticky-note .note-root > .details .edit-details { line-height: 1.4; }
 .sticky-note.fold-links .note-root > .details .detail-links { display: none; }
-.sticky-note.fold-details .note-root:not(.editing) > .details .body { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
-.sticky-note.fold-details .note-root:not(.editing) > .details .body > * { display: inline; margin: 0; }
-.sticky-note.fold-details .note-root:not(.editing) > .details .body > * + *::before { content: " "; }
+.sticky-note.fold-details .body:not(.placeholder, :has(.edit-details)) { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+.sticky-note.fold-details .body .edit-surface { max-height: 1lh; overflow: hidden; }
 .sticky-note .note-root > .details .subtasks { margin: 5px 0 0 0; }
 .sticky-note .note-root > .details .subtask > .line { padding: 2.5px 0; gap: 7px; }
 .sticky-note .note-root > .details .subtask > .line > .check { width: 14px; height: 14px; border-width: 1.5px; }

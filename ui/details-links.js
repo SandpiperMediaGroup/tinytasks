@@ -28,37 +28,36 @@ const DetailLinks = (() => {
     if (taskLink) add('', taskLink);
     if (display) {
       let value = '', offset = 0;
-      for (const [start, end, label] of occupied) { value += text.slice(offset, start) + (label ?? text.slice(start, end)); offset = end; }
-      return value + text.slice(offset);
+      for (const [start, end, label] of occupied) {
+        if (!label) continue;
+        value += text.slice(offset, start) + label;
+        offset = end;
+      }
+      // A click in a label belongs inside its brackets. Past it, skip the whole URL.
+      function sourceOffset(at) {
+        for (const [start, end, label] of occupied) {
+          if (!label) continue;
+          if (at < start) break;
+          if (at <= start + label.length) return at + 1;
+          at += end - start - label.length;
+        }
+        return at;
+      }
+      return { text: value + text.slice(offset), sourceOffset };
     }
     return links;
   }
   function labelFor(url) { try { const u = new URL(url); return u.host || url; } catch { return url; } }
-  let tooltip = null, timer = null;
-  function hide() { clearTimeout(timer); tooltip?.remove(); tooltip = null; document.querySelectorAll('[aria-describedby="link-chip-tooltip"]').forEach(el => el.removeAttribute('aria-describedby')); }
-  function show(button, url) {
-    hide(); timer = setTimeout(() => {
-      if (!button.isConnected) return;
-      tooltip = Object.assign(document.createElement('div'), { id: 'link-chip-tooltip', className: 'link-chip-tooltip', textContent: url });
-      tooltip.setAttribute('role', 'tooltip'); document.body.append(tooltip); button.setAttribute('aria-describedby', tooltip.id);
-      const rect = button.getBoundingClientRect();
-      tooltip.style.left = `${Math.max(8, Math.min(innerWidth - tooltip.offsetWidth - 8, rect.left))}px`;
-      tooltip.style.top = `${Math.max(8, rect.top - tooltip.offsetHeight - 6)}px`;
-    }, 650);
-  }
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') hide(); });
-  document.addEventListener('scroll', hide, true);
   function render(container, task, invoke, onError) {
     const links = parse(task.details || '', task.link || ''); container.hidden = !links.length;
     container.replaceChildren(...links.map(({ label, url }) => {
       const button = Object.assign(document.createElement('button'), { type: 'button', className: 'link-chip', textContent: label });
       button.setAttribute('aria-label', `Open ${label}`);
-      button.onclick = e => { e.stopPropagation(); hide(); invoke('open_detail_link', { url }).catch(onError); };
+      button.setAttribute('aria-description', url);
+      button.onclick = e => { e.stopPropagation(); invoke('open_detail_link', { url }).catch(onError); };
       button.onpointerdown = e => e.stopPropagation(); button.onkeydown = e => e.stopPropagation();
-      button.onmouseenter = () => show(button, url); button.onmouseleave = hide;
-      button.onfocus = () => show(button, url); button.onblur = hide;
       return button;
     }));
   }
-  return { parse, render, hide, displayText: text => parse(text, "", true) };
+  return { parse, render, display: text => parse(text, "", true) };
 })();

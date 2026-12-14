@@ -297,6 +297,14 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     await first.locator('.body').click();
     await first.locator('.edit-details').fill('No-op blur must not close this editor');
     await first.locator('.edit-details').press('Escape');
+    // Enter continues a list in details, and Enter on an empty item ends it.
+    await first.locator('.body').click();
+    await first.locator('.edit-details').fill('Steps:');
+    await first.locator('.edit-details').press('End');
+    await page.keyboard.press('Enter'); await page.keyboard.type('- [ ] call'); await page.keyboard.press('Enter'); await page.keyboard.type('buy');
+    await page.keyboard.press('Enter'); await page.keyboard.press('Enter'); await page.keyboard.type('1. a'); await page.keyboard.press('Enter'); await page.keyboard.type('b');
+    assert.equal(await first.locator('.edit-details').inputValue(), 'Steps:\n- [ ] call\n- [ ] buy\n1. a\n2. b');
+    await first.locator('.edit-details').press('Escape');
 
     // Clicking outside text saves and keeps the newly opened details open.
     await first.locator('.title-text').click();

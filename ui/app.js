@@ -515,6 +515,27 @@ document.addEventListener("paste", e => {
   document.execCommand("insertText", false, text.replace(/\s+/g, " "));
 });
 
+// Enter in a list line of the details continues the list, as in TinyNotes: the same marker (the next
+// number, an empty checkbox), and Enter on an empty item ends the list. One undoable edit each.
+function continueList(box) {
+  const { selectionStart: at, selectionEnd: end, value } = box;
+  if (at !== end) return false;
+  const lineStart = value.lastIndexOf("\n", at - 1) + 1;
+  const m = /^(\s*)([-*+]|(\d+)([.)]))( +)(\[[ xX]\] +)?/.exec(value.slice(lineStart, at));
+  if (!m) return false;
+  const lineEnd = value.indexOf("\n", at) < 0 ? value.length : value.indexOf("\n", at);
+  if (!value.slice(lineStart + m[0].length, lineEnd).trim() && at === lineStart + m[0].length) {
+    // An empty item: take its marker away and stay on the line.
+    box.setSelectionRange(lineStart, at);
+    document.execCommand("delete");
+  } else {
+    const marker = m[3] ? `${+m[3] + 1}${m[4]}` : m[2];
+    document.execCommand("insertText", false, `\n${m[1]}${marker}${m[5]}${m[6] ? "[ ] " : ""}`);
+  }
+  box.dispatchEvent(new Event("input"));
+  return true;
+}
+
 function fitEntry(field) {
   if (!field.getClientRects().length) return;
   field.style.height = "auto";
@@ -1379,6 +1400,7 @@ async function startEdit(li, t, field, at) {
   input.onkeydown = (e) => {
     e.stopPropagation();
     if (e.key === "Enter" && (field === "title" || e.ctrlKey || e.metaKey)) { e.preventDefault(); finish(true); }
+    else if (e.key === "Enter" && !e.shiftKey && !e.altKey && continueList(input)) e.preventDefault();
     if (e.key === "Escape") { e.preventDefault(); finish(false); }
   };
   input.onblur = () => setTimeout(() => { if (document.activeElement !== input) finish(true); });

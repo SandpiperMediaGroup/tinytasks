@@ -16,7 +16,7 @@ function installMock() {
     { id: 3, title: 'Book the room', details: '', agent: '', chat: '', priority: null, due: null, created_at: now, done_at: null, mydesk: false, link: '', parent_id: null, position: 0 },
     { id: 4, title: 'Pick a date', details: '', agent: '', chat: 'Launch', priority: null, due: null, created_at: now, done_at: now, mydesk: false, link: '', parent_id: 1, position: 0 },
     { id: 5, title: 'Invite the team', details: '', agent: '', chat: 'Launch', priority: null, due: null, created_at: now, done_at: null, mydesk: false, link: '', parent_id: 1, position: 1 },
-    { id: 6, title: 'Order the range hood', details: '30 inch, stainless. Ask about install and venting through the [back wall](https://example.com/spec).', agent: '', chat: 'Kitchen', priority: 1, due: new Date().toISOString().slice(0, 10), created_at: now, done_at: null, mydesk: false, link: '', parent_id: null, position: 1 },
+    { id: 6, title: 'Order the range hood', details: '30 inch, stainless. Ask about install and venting through the [back wall](https://example.com/spec).', agent: '', chat: 'Kitchen', priority: 1, due: new Date().toLocaleDateString('en-CA'), created_at: now, done_at: null, mydesk: false, link: '', parent_id: null, position: 1 },
     ...['Confirm cabinet width', 'Get two quotes', 'Pick a vent kit', 'Schedule the install', 'Patch the wall', 'Clean up'].map((title, i) =>
       ({ id: 10 + i, title, details: '', agent: '', chat: 'Kitchen', priority: null, due: null, created_at: now, done_at: i < 2 ? now : null, mydesk: false, link: '', parent_id: 6, position: i })),
   ];
@@ -76,7 +76,37 @@ function installMock() {
     assert.equal(await note.locator('#app-mark').count(), 0, 'no app mark: the small size says TinyTasks');
     assert.equal(await note.evaluate(() => document.body.dataset.tint), String((() => { let h = 0; for (const c of 'Launch') h = (h * 31 + c.codePointAt(0)) >>> 0; return h % 6; })() || undefined), 'tinted by its list');
     assert.equal(await note.locator('#note-handle').evaluate(el => getComputedStyle(el).borderTopLeftRadius), '0px', 'the strip is square');
-    assert.equal(await note.locator('#note-handle [title*="⌘"], #note-handle [title*="Ctrl"]').count(), 0, 'no shortcut labels on the strip');
+    assert.equal(await note.locator('#note-handle[title], #note-handle [title]').count(), 0, 'no tooltips on the strip');
+    const root = note.locator('.note-root');
+    for (const [selector, offset, expected] of [['.title-text', 6, 6], ['.body', 12, 13]]) {
+      const text = root.locator(selector).first();
+      const before = await root.boundingBox();
+      const point = await text.evaluate((el, offset) => {
+        const range = document.createRange();
+        range.setStart(el.firstChild, offset);
+        range.collapse(true);
+        const r = range.getBoundingClientRect();
+        return [r.x, r.y + r.height / 2];
+      }, offset);
+      await note.mouse.click(...point);
+      const edit = note.locator('textarea:focus');
+      assert.equal(await edit.evaluate(el => el.selectionStart), expected);
+      assert.deepEqual(await root.boundingBox(), before);
+      if (selector === '.title-text') {
+        await edit.evaluate(el => {
+          const clipboardData = new DataTransfer();
+          clipboardData.setData('text/plain','new\r\n name');
+          el.select();
+          el.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+        });
+        assert.equal(await edit.inputValue(), 'new name');
+      } else {
+        assert.equal(await edit.evaluate(el => el.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', isComposing:true, bubbles:true, cancelable:true}))), true);
+      }
+      await note.keyboard.press('Escape');
+      assert.equal(await text.evaluate(el => document.activeElement === el), true);
+      assert.deepEqual(await root.boundingBox(), before);
+    }
 
     await note.locator('#new-sticky').click();
     const made = await note.evaluate(() => testState.calls.find(c => c.cmd === 'new_sticky'));
@@ -169,6 +199,15 @@ function installMock() {
     await busy.evaluate(() => window.dispatchEvent(new Event('resize')));
     assert.equal(await busy.locator('#sticky-chips .due').count(), 1, 'a refit keeps them');
     assert.equal(await busy.evaluate(() => document.body.classList.contains('fold-links') && document.body.classList.contains('fold-details')), true, 'links and details fold first');
+    const folded = busy.locator('.note-root');
+    const foldedBounds = await folded.boundingBox();
+    for (const selector of ['.title-text', '.body']) {
+      await folded.locator(selector).first().click();
+      await busy.locator('textarea:focus').waitFor();
+      assert.deepEqual(await folded.boundingBox(), foldedBounds, 'editing leaves folded rows in place');
+      await busy.keyboard.press('Escape');
+      assert.deepEqual(await folded.boundingBox(), foldedBounds);
+    }
     const more = await busy.locator('#sticky-more').textContent();
     const shown = await busy.locator('.note-root .subtask:not(.folded)').count();
     assert.ok(shown >= 2, `some subtasks still show (${shown})`);
@@ -202,6 +241,7 @@ function installMock() {
     const [tab, strip] = [await stack.locator('.stack-tab').last().boundingBox(), await stack.locator('#note-handle').boundingBox()];
     assert.ok(tab.y + tab.height <= strip.y + 9, 'strips sit above the front note');
     assert.equal(await stack.locator('.stack-tab').first().evaluate(el => getComputedStyle(el).borderTopLeftRadius), '0px', 'strips are square');
+    assert.equal(await stack.locator('.stack-tab[title]').count(), 0);
 
     // Resting on a title for a second previews that task.
     await stack.locator('.stack-tab').first().hover();
@@ -226,6 +266,15 @@ function installMock() {
     await stack.waitForURL(/task=3/);
     await stack.locator('.task').first().waitFor();
     assert.equal(await stack.locator('.title-text').first().textContent(), 'Book the room');
+    const emptyNote = stack.locator('.note-root');
+    await stack.locator('#main').evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
+    const emptyBounds = await emptyNote.boundingBox();
+    await emptyNote.locator('.title-text').click();
+    assert.deepEqual(await emptyNote.boundingBox(), emptyBounds, 'editing a title does not move empty details');
+    await emptyNote.locator('.body').click();
+    await emptyNote.locator('.edit-details').waitFor();
+    assert.deepEqual(await emptyNote.boundingBox(), emptyBounds);
+    await stack.keyboard.press('Escape');
     assert.equal(new URL(stack.url()).search, '?task=3', 'the address drops the slide flag');
 
     // ---- the main window ----
@@ -281,7 +330,7 @@ function installMock() {
     const tinted = await colored.evaluate(() => getComputedStyle(document.body).backgroundColor);
     await colored.locator('#sticky-color').click();
     assert.equal(await colored.locator('#sticky-menu .swatch').count(), 7);
-    assert.equal(await colored.locator('#sticky-menu .swatch[aria-checked="true"]').getAttribute('title'), 'Theme color');
+    assert.equal(await colored.locator('#sticky-menu .swatch[aria-checked="true"]').getAttribute('aria-label'), 'Theme color');
     const colorsBox = await colored.locator('#sticky-menu').boundingBox();
     assert.ok(colorsBox.x >= 0 && colorsBox.x + colorsBox.width <= 220, 'the colors fit on a little sticky note');
     await colored.waitForTimeout(250);

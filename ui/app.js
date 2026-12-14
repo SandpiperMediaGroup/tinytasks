@@ -90,6 +90,16 @@ try {
 } catch {}
 let tasks = [];
 let lastJson = "";
+// Keep candidate keys in the WebView, including the 229 events some IMEs send
+// at composition boundaries. Don't cancel native candidate selection.
+let composingField = null;
+document.addEventListener("compositionstart", e => { composingField = e.target; });
+document.addEventListener("compositionend", () => { composingField = null; });
+document.addEventListener("focusout", e => { if (e.target === composingField) composingField = null; });
+document.addEventListener("keydown", e => {
+  if (e.isComposing || e.keyCode === 229 || e.target === composingField) e.stopImmediatePropagation();
+}, true);
+
 const desk = new DeskController({ invoke, refresh: () => refresh(), place, finishEditing: async () => editingId == null || await finishEditing?.(true), count: () => tasksForView("desk").length });
 const questions = new QuestionController(invoke, notice);
 const childrenOf = (id) => tasks.filter(t => t.parent_id === id).sort((a, b) => a.position - b.position || a.id - b.id);
@@ -152,7 +162,7 @@ function source(t, { icon = true, chat = true } = {}) {
   el.className = "src";
   const mine = !t.agent; // the user added it: no logo, no label
   if (icon && !mine) {
-    el.appendChild(agentIcon(t.agent));
+    el.appendChild(agentIcon(t.agent, true));
   }
   const label = chat ? t.chat : "";
   if (label) {
@@ -165,7 +175,7 @@ function source(t, { icon = true, chat = true } = {}) {
   return el;
 }
 
-// Hover-only controls float left over the title without reserving metadata space.
+// Keep the same space for the indicators even when they're invisible.
 function setupRowHoverControls(li) {
   li.classList.add('compact-row');
   const status = li.querySelector('.row-status');
@@ -185,6 +195,17 @@ function attributeControl(el, label, action) {
   el.onkeydown = e => {
     if (["Enter", " "].includes(e.key)) { e.preventDefault(); e.stopPropagation(); action(); }
   };
+}
+
+// Both display fields have a single text node. Read the hit before a blur-save
+// can rebuild the row. Keyboard activation still starts at the end.
+function clickedOffset(el, event) {
+  if (!event.detail) return;
+  const { clientX: x, clientY: y } = event;
+  const pos = document.caretPositionFromPoint?.(x, y);
+  if (pos?.offsetNode === el.firstChild) return pos.offset;
+  const range = document.caretRangeFromPoint?.(x, y);
+  if (range?.startContainer === el.firstChild) return range.startOffset;
 }
 
 function row(t, parent = null, index = 0, deskItem = null) {
@@ -210,9 +231,21 @@ function row(t, parent = null, index = 0, deskItem = null) {
     context.title = `Subtask of ${origin?.title || `task #${t.parent_id}`}`;
     context.setAttribute("aria-label", context.title);
   }
+  const details = DetailLinks.display(t.details || "");
   const editText = (el, field) => {
-    el.onclick = (e) => { e.stopPropagation(); if (!suppressSubtaskClick) startEdit(li, t, field); };
+    // Let the click finish the previous edit. Blurring on press can replace
+    // this very element before the pointer is released.
+    el.onmousedown = e => {
+      if (editingId != null && e.button === 0 && e.target === el) e.preventDefault();
+    };
+    el.onclick = (e) => {
+      e.stopPropagation();
+      if (suppressSubtaskClick || el.querySelector("textarea")) return;
+      const at = clickedOffset(el, e);
+      startEdit(li, t, field, field === "details" && at != null ? details.sourceOffset(at) : at);
+    };
     el.onkeydown = (e) => {
+      if (e.target !== el) return;
       if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); if (!suppressSubtaskClick) startEdit(li, t, field); }
     };
   };
@@ -257,8 +290,8 @@ function row(t, parent = null, index = 0, deskItem = null) {
   time.textContent = li.querySelector(".time-sub").textContent = !parent && properties[done ? "completed" : "added"] ? short(when) : "";
   time.title = li.querySelector(".time-sub").title = done ? `Done ${full(when)}\nAdded ${full(t.created_at)}` : `Added ${full(when)}`;
   const body = li.querySelector(".body");
-  if (t.details) body.replaceChildren(...DetailLinks.displayText(t.details).split(/\r?\n+/).filter(text => text.trim()).map(text => Object.assign(document.createElement('p'), {textContent:text})));
-  else body.textContent = "Add details…";
+  body.textContent = details.text || "Add details…";
+  body.classList.toggle("trailing-newline", details.text.endsWith("\n"));
   DetailLinks.render(li.querySelector(".detail-links"), t, invoke, e => notice(String(e)));
   questions.mount(li.querySelector(".question-slot"), t.id);
   if (noteId == null && !(view === "desk" && selectedChat == null) && t.mydesk && !done) {
@@ -269,7 +302,7 @@ function row(t, parent = null, index = 0, deskItem = null) {
 
   const check = li.querySelector(".check");
   check.classList.toggle("checked", done);
-  check.title = done ? "Mark not done" : "Mark done";
+  let checkLabel = done ? "Mark not done" : "Mark done";
   const children = childrenOf(t.id);
   const subtaskCount = li.querySelector(".subtask-count");
   subtaskCount.hidden = !properties.subtasks || children.length === 0 || noteId != null;
@@ -280,9 +313,9 @@ function row(t, parent = null, index = 0, deskItem = null) {
     const count = children.filter(child => child.done_at != null).length;
     check.classList.add("has-progress");
     check.style.setProperty("--progress", `${count / children.length * 100}%`);
-    check.title = `${count} of ${children.length} subtasks complete. Complete task and subtasks.`;
+    checkLabel = `${count} of ${children.length} subtasks complete. Complete task and subtasks.`;
   }
-  check.setAttribute("aria-label", check.title);
+  check.setAttribute("aria-label", checkLabel);
   check.onclick = async (e) => {
     e.stopPropagation();
     if (!done && !parent) {
@@ -329,7 +362,6 @@ function row(t, parent = null, index = 0, deskItem = null) {
   detailsIndicator.hidden = !t.details?.trim() || noteId === t.id;
   detailsIndicator.onclick = e => { e.stopPropagation(); line.onclick(); };
   const more = li.querySelector(".more");
-  more.removeAttribute("title");
   more.onpointerdown = e => { if (editingId != null && e.button === 0) e.preventDefault(); };
   more.onclick = e => {
     e.stopPropagation();
@@ -356,7 +388,6 @@ function row(t, parent = null, index = 0, deskItem = null) {
     section.hidden = nestedChildren.length === 0;
     const mode = section.querySelector(".mode-chip");
     mode.setAttribute("aria-pressed", !!t.ordered);
-    mode.title = t.ordered ? "Switch to checklist" : "Switch to ordered steps";
     mode.onclick = () => act("set_subtask_mode", { id: t.id, ordered: !t.ordered });
     section.querySelector(".add-subtask").onclick = () => startNewSubtask(t.id);
     section.querySelector(".subtask-list").append(...nestedChildren.map(({ child, i }) => row(child, t, i)));
@@ -465,10 +496,106 @@ async function moveSubtask(parentId, id, position, focus = false, expectedIds = 
   if (focus) document.querySelector(`.task[data-task-id="${id}"] > .line`)?.focus({ preventScroll: true });
 }
 
+// List inputs can submit implicitly and the rename dialog can cancel natively.
+for (const id of ["new-list", "attribute-menu", "list-dialog-form"]) {
+  $(id).addEventListener("submit", e => {
+    if (composingField?.form === e.target) { e.preventDefault(); e.stopImmediatePropagation(); }
+  }, true);
+}
+$("list-dialog").addEventListener("cancel", e => {
+  if (composingField === $("list-name")) e.preventDefault();
+});
+
+// Match TinyNotes. A single native insertion replaces the selection and is undoable.
+document.addEventListener("paste", e => {
+  if (!e.target.matches("#new-title, .new-subtask textarea, .edit-title") || !e.clipboardData) return;
+  const text = e.clipboardData.getData("text/plain");
+  if (!text) return;
+  e.preventDefault();
+  document.execCommand("insertText", false, text.replace(/\s+/g, " "));
+});
+
+// Enter in a list line of the details continues the list, as in TinyNotes: the same marker (the next
+// number, an empty checkbox), and Enter on an empty item ends the list. One undoable edit each.
+function continueList(box) {
+  const { selectionStart: at, selectionEnd: end, value } = box;
+  if (at !== end) return false;
+  const lineStart = value.lastIndexOf("\n", at - 1) + 1;
+  const m = /^(\s*)([-*+]|(\d+)([.)]))( +)(\[[ xX]\] +)?/.exec(value.slice(lineStart, at));
+  if (!m) return false;
+  const lineEnd = value.indexOf("\n", at) < 0 ? value.length : value.indexOf("\n", at);
+  if (!value.slice(lineStart + m[0].length, lineEnd).trim() && at === lineStart + m[0].length) {
+    // An empty item: take its marker away and stay on the line.
+    box.setSelectionRange(lineStart, at);
+    document.execCommand("delete");
+  } else {
+    const marker = m[3] ? `${+m[3] + 1}${m[4]}` : m[2];
+    document.execCommand("insertText", false, `\n${m[1]}${marker}${m[5]}${m[6] ? "[ ] " : ""}`);
+  }
+  box.dispatchEvent(new Event("input"));
+  return true;
+}
+
 function fitEntry(field) {
   if (!field.getClientRects().length) return;
   field.style.height = "auto";
   field.style.height = `${field.scrollHeight}px`;
+}
+
+// Each Enter hands an immutable submission to the writer. Only the next
+// draft lives in the textarea. Never retry a successful add if refreshing fails.
+function entryQueue(field, command, showSaved) {
+  let tail = Promise.resolve();
+  let revision = 0;
+  field.addEventListener("input", () => revision++);
+  field.addEventListener("blur", () => revision++);
+  const failures = new Set();
+  function enqueue(args, submittedAt) {
+    tail = tail.then(async () => {
+      let list;
+      try {
+        list = await invoke(command, args);
+      } catch (err) {
+        notice(`Couldn't save: ${err}`);
+        if (submittedAt === revision && !field.value && !field.form.hidden && document.activeElement === field) {
+          field.value = args.title;
+          fitEntry(field);
+        } else {
+          // A newer draft (or Escape) mustn't hide a failed submission.
+          const retry = document.createElement("button");
+          retry.type = "button";
+          retry.className = "retry-entry";
+          retry.textContent = `Retry saving “${args.title}”`;
+          failures.add(retry);
+          retry.onmousedown = e => e.preventDefault();
+          retry.onclick = () => {
+            failures.delete(retry);
+            retry.remove();
+            enqueue(args);
+          };
+          field.form.before(retry);
+        }
+        return;
+      }
+      notice("");
+      try { await showSaved(list, args); }
+      catch (err) { notice(`Saved, but couldn't refresh: ${err}`); }
+    });
+  }
+  return {
+    submit(args) {
+      const title = field.value.trim();
+      if (!title) return;
+      field.value = "";
+      fitEntry(field);
+      enqueue({ ...args, title }, ++revision);
+    },
+    async drained() {
+      let current;
+      do { current = tail; await current; } while (current !== tail);
+      return failures.size === 0 && !field.value.trim();
+    },
+  };
 }
 
 async function startNewSubtask(parentId) {
@@ -487,35 +614,37 @@ async function startNewSubtask(parentId) {
   fitEntry(field);
   const editKey = `new:${parentId}`;
   editingId = editKey;
-  let saving = false;
+  const queue = entryQueue(field, "add_subtask", async list => {
+    update(noteId == null ? list : await invoke("list_note", { id: noteId }));
+    // render() waits until the edit ends. Insert new siblings without
+    // detaching the focused draft or disturbing its selection.
+    const parent = tasks.find(t => t.id === parentId);
+    if (!parent) return;
+    childrenOf(parentId).forEach((child, index) => {
+      if (!properties.completed && child.done_at != null) return;
+      if (!document.querySelector(`.task[data-task-id="${child.id}"]`)) draft.before(row(child, parent, index));
+    });
+    if (document.activeElement === field) field.scrollIntoView({ block: "nearest" });
+  });
   const finish = async (save) => {
-    if (saving || editingId !== editKey || finishEditing !== finish) return false;
-    const title = field.value.trim();
-    if (!save || !title) { editingId = null; render(); return true; }
-    saving = true;
-    field.readOnly = true;
-    try {
-      let list = await invoke("add_subtask", { parentId, title });
-      if (noteId != null) list = await invoke("list_note", { id: noteId });
-      editingId = null;
-      update(list);
-      return true;
-    } catch (e) {
-      saving = false;
-      field.readOnly = false;
-      notice(`Couldn't add subtask: ${e}`);
-      field.focus();
-      return false;
-    }
+    if (editingId !== editKey || finishEditing !== finish) return false;
+    if (save) queue.submit({ parentId });
+    else field.value = "";
+    if (!await queue.drained()) return false;
+    if (editingId !== editKey || finishEditing !== finish) return true;
+    const focused = document.activeElement === field;
+    editingId = null;
+    render();
+    if (focused) focusTask(parentId);
+    return true;
   };
   finishEditing = finish;
-  draft.querySelector("form").onsubmit = async (e) => {
+  draft.querySelector("form").onsubmit = (e) => {
     e.preventDefault();
-    const title = field.value.trim();
-    if (await finish(true) && title) startNewSubtask(parentId);
+    if (field.value.trim()) queue.submit({ parentId });
+    else finish(false);
   };
   field.onkeydown = e => {
-    if (e.isComposing || e.keyCode === 229) return;
     if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); draft.querySelector("form").requestSubmit(); }
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(false); }
   };
@@ -591,6 +720,7 @@ function render() {
 }
 function renderNow() {
   if (editingId != null || draggingSubtask != null || draggingTask != null || reorderingList) return;
+  const restoreFocus = $("open").querySelector(".editing, .new-subtask") ? captureTaskFocus() : null;
   if (taskMenuId != null) closeFloating();
   const v = VIEWS[view];
   const isDesk = view === "desk" && selectedChat == null && noteId == null;
@@ -676,7 +806,6 @@ function renderNow() {
   $("heading-icon").hidden = noteId != null || selectedChat == null;
   $("heading-icon").replaceChildren(...(selectedChat != null ? [listIcon(selectedChat)] : []));
   input.placeholder = view === "desk" ? "Add to your desk" : "Add a task";
-  $("add").title = "Add a task";
   for (const [id, value, label, name] of [["group-field", groupBy, groupLabels[groupBy], "Grouping"], ["order-field", orderBy, orderBy === "completed" ? "Completed" : orderLabels[orderBy], "Ordering"]]) {
     const button = $(id);
     button.dataset.value = value;
@@ -688,13 +817,13 @@ function renderNow() {
     button.disabled = field === "none";
     button.hidden = !grouping && field === "none";
     button.dataset.descending = String(reversed);
-    button.title = field === "none" ? (grouping ? "No grouping" : "No sorting") : `${directionLabel(field, reversed, grouping)}. Click to reverse.`;
-    button.setAttribute("aria-label", `${grouping ? "Group" : "Task"} order: ${button.title}`);
+    const direction = field === "none" ? (grouping ? "No grouping" : "No sorting") : `${directionLabel(field, reversed, grouping)}. Click to reverse.`;
+    button.setAttribute("aria-label", `${grouping ? "Group" : "Task"} order: ${direction}`);
   }
   if (noteId != null && typeof fitSticky === "function") fitSticky();
-  $("group").title = `Grouping: ${groupLabels[groupBy]}. Ordering: ${orderLabels[orderBy]}${orderBy === "none" ? "" : `, ${directionLabel(orderBy, orderDescending).toLowerCase()}`}.`;
   for (const b of document.querySelectorAll("[data-property]")) b.setAttribute("aria-pressed", properties[b.dataset.property]);
   renderSidebar();
+  restoreFocus?.();
 }
 
 // Lists are the markdown chat sections, including intentionally empty lists.
@@ -714,7 +843,7 @@ function renderSidebarNow() {
   document.body.classList.toggle("with-sidebar", !$("sidebar").hidden);
   $("sidebar-resizer").setAttribute("aria-valuenow", Math.round($("sidebar").getBoundingClientRect().width || sidebarPixels));
   const sidebarLabel = sidebarVisible ? "Hide sidebar" : "Show sidebar";
-  $("sidebar-button").title = sidebarLabel; $("sidebar-button").setAttribute("aria-label", sidebarLabel);
+  $("sidebar-button").setAttribute("aria-label", sidebarLabel);
   syncMenu();
   const navButton = (label, count, active, action) => {
     const button = document.createElement("button");
@@ -732,7 +861,7 @@ function renderSidebarNow() {
     if (name === "stickies") {
       // An eye shows that sticky notes are hidden; clicking it brings them back.
       if (stickiesHidden) {
-        const eye = Object.assign(document.createElement("span"), { className: "stickies-eye", title: "Sticky notes are hidden. Click to show them." });
+        const eye = Object.assign(document.createElement("span"), { className: "stickies-eye" });
         eye.setAttribute("role", "button"); eye.setAttribute("aria-label", "Show sticky notes");
         eye.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M10.6 5.1A9.8 9.8 0 0 1 12 5c5 0 8.5 4.5 9.5 7a13 13 0 0 1-2.6 3.7M6.4 6.4C4.5 7.7 3.1 9.7 2.5 12c1 2.5 4.5 7 9.5 7 1.8 0 3.4-.6 4.8-1.4M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>`;
         eye.onclick = e => { e.stopPropagation(); setStickiesVisible(true); };
@@ -745,11 +874,10 @@ function renderSidebarNow() {
   $("list-nav").replaceChildren(...orderedChats().map(name => {
     const count = tasks.filter(t => t.chat === name && t.parent_id == null && t.done_at == null).length;
     const button = navButton(name || "Personal", count, selectedChat === name, () => selectView("all", name));
-    button.removeAttribute("title");
     const item = Object.assign(document.createElement("div"), { className: "sidebar-list" });
     item.dataset.chat = name;
-    const icon = Object.assign(document.createElement("button"), { className: "list-icon", title: `Change icon for ${name || "Personal"}` });
-    icon.setAttribute("aria-label", icon.title);
+    const icon = Object.assign(document.createElement("button"), { className: "list-icon" });
+    icon.setAttribute("aria-label", `Change icon for ${name || "Personal"}`);
     icon.appendChild(listIcon(name));
     icon.onclick = e => { e.stopPropagation(); openListIconMenu(name, icon); };
     item.append(icon, button);
@@ -1110,7 +1238,46 @@ function afterEdit() {
   afterEditing = [];
   for (const run of pending) run();
 }
-async function startEdit(li, t, field) {
+// Rebuilding the rows also replaces the control reached by Tab or a click.
+// Take the destination at render time, after any asynchronous save.
+function captureTaskFocus() {
+  const active = document.activeElement === document.body ? document.querySelector(".edit-title, .edit-details") : document.activeElement;
+  const task = active?.closest(".task");
+  if (!task) return;
+  const id = task.dataset.taskId;
+  const selector = active.matches(".edit-title") ? ".title-text" :
+    active.matches(".edit-details") ? ".body" :
+    [".line", ".check", ".title-text", ".body", ".chat", ".due", ".prio", ".details-indicator",
+      ".subtask-count", ".more", ".desk-time", ".mode-chip", ".add-subtask", ".link-chip"].find(s => active.matches(s));
+  if (!selector) return;
+  const index = [...task.querySelectorAll(selector)].indexOf(active);
+  return () => {
+    if (document.activeElement !== document.body) return;
+    const next = document.querySelector(`.task[data-task-id="${id}"]`)?.querySelectorAll(selector)[Math.max(0, index)];
+    if (next?.getClientRects().length) next.focus({ preventScroll: true });
+    else focusTask(id);
+  };
+}
+
+// Raw Markdown can be taller than the label it replaces. Scroll just the
+// textarea to reveal the source caret, keeping the surrounding list still.
+function revealEditCaret(input) {
+  if (input.scrollHeight <= input.clientHeight && input.scrollWidth <= input.clientWidth) return;
+  const source = document.createElement("span");
+  source.style.cssText = "position:absolute; inset:0";
+  source.textContent = input.value + "\u200b";
+  input.before(source);
+  const range = document.createRange();
+  range.setStart(source.firstChild, input.selectionStart);
+  range.collapse(true);
+  const caret = range.getBoundingClientRect(), box = input.getBoundingClientRect();
+  source.remove();
+  const line = parseFloat(getComputedStyle(input).lineHeight);
+  if (caret.bottom > box.bottom) input.scrollTop = Math.round((caret.top - box.top) / line) * line;
+  if (caret.right > box.right) input.scrollLeft = caret.right - box.right + 2;
+}
+
+async function startEdit(li, t, field, at) {
   if (editingId != null) {
     if (!await finishEditing?.(true)) return;
     li = document.querySelector(`.task[data-task-id="${t.id}"]`);
@@ -1122,13 +1289,29 @@ async function startEdit(li, t, field) {
   const target = li.querySelector(field === "title" ? ".title" : ".body");
   const input = Object.assign(document.createElement("textarea"), {
     className: field === "title" ? "edit-title" : "edit-details",
-    value: t[field], rows: 1,
+    value: t[field] ?? "", rows: 1,
   });
   if (field === "title") input.maxLength = 300;
   input.setAttribute("aria-label", field === "title" ? "Task title" : "Task details");
-  target.replaceChildren(input);
+  // Size the editor with the same text and line boxes as display mode. In
+  // particular a textarea's intrinsic column count mustn't push metadata down.
+  const surface = document.createElement("div");
+  surface.className = "edit-surface";
+  const mirror = document.createElement("span");
+  mirror.setAttribute("aria-hidden", "true");
+  surface.append(mirror, input);
+  if (field === "details") {
+    target.removeAttribute("tabindex");
+    target.removeAttribute("role");
+    target.classList.remove("trailing-newline");
+  }
+  target.replaceChildren(surface);
   input.setAttribute("aria-description", "Click away to save. Escape cancels.");
-  input.oninput = () => fitEntry(input);
+  input.oninput = () => {
+    const text = field === "details" && input.value.includes("](") ? DetailLinks.display(input.value).text : input.value;
+    mirror.textContent = text || "\u00a0";
+    mirror.classList.toggle("trailing-newline", text.endsWith("\n"));
+  };
   input.oninput();
   // Both this box and somewhere else changed the same lines: the bar offers to keep one version
   // or compare them, and nothing is saved over the other version until then (not on blur,
@@ -1158,7 +1341,7 @@ async function startEdit(li, t, field) {
     const value = field === "title" ? input.value.trim() : input.value.trimEnd();
     if (!save) { editingId = null; render(); afterEdit(); return true; }
     if (conflict && !keepMine) { notice("Keep your version or theirs first."); input.focus(); return false; }
-    if (value === t[field] && !conflict) { editingId = null; render(); afterEdit(); return true; }
+    if (!conflict && (input.value === (t[field] ?? "") || value === t[field])) { editingId = null; render(); afterEdit(); return true; }
     if (field === "title" && !value) { notice("A task needs a title. Esc cancels."); input.focus(); return false; }
     saving = true;
     input.readOnly = true;
@@ -1211,18 +1394,20 @@ async function startEdit(li, t, field) {
     const [a, b, dir] = [input.selectionStart, input.selectionEnd, input.selectionDirection];
     input.value = merged;
     input.setSelectionRange(at(a), at(b), dir);
-    fitEntry(input);
+    input.oninput();
   };
   input.onclick = (e) => e.stopPropagation();
   input.onkeydown = (e) => {
-    if (e.isComposing || e.keyCode === 229) return;
     e.stopPropagation();
     if (e.key === "Enter" && (field === "title" || e.ctrlKey || e.metaKey)) { e.preventDefault(); finish(true); }
+    else if (e.key === "Enter" && !e.shiftKey && !e.altKey && continueList(input)) e.preventDefault();
     if (e.key === "Escape") { e.preventDefault(); finish(false); }
   };
   input.onblur = () => setTimeout(() => { if (document.activeElement !== input) finish(true); });
-  input.focus();
-  input.setSelectionRange(input.value.length, input.value.length);
+  const caret = at ?? input.value.length;
+  input.setSelectionRange(caret, caret);
+  input.focus({ preventScroll: true });
+  revealEditCaret(input);
 }
 
 // Set when the list can't be read (say, its synced folder is offline). Shown instead of the list.
@@ -1313,7 +1498,7 @@ new ResizeObserver(() => {
   const width = $("main").clientWidth;
   if (width === entryWidth) return;
   entryWidth = width;
-  $("main").querySelectorAll("textarea").forEach(fitEntry);
+  $("main").querySelectorAll("textarea:not(.edit-title, .edit-details)").forEach(fitEntry);
 }).observe($("main"));
 $("add").onclick = () => openNewTask(false);
 $("create-new").onclick = () => openNewTask(false);
@@ -1335,38 +1520,29 @@ $("main").ondblclick = e => {
   const bottom = $("open").getBoundingClientRect().bottom;
   if (e.clientY >= bottom) openNewTask(true);
 };
-let savingNew = null;
+const newTasks = entryQueue(input, "add_task", async (list, args) => {
+  if (args.mydesk) await refresh();
+  else update(list);
+});
 function saveNewTask() {
-  if (savingNew) return savingNew;
-  const title = input.value.trim();
-  if (!title) return Promise.resolve(false);
-  input.readOnly = true;
-  savingNew = (async () => {
-    try {
-      const list = await invoke("add_task", { title, mydesk: view === "desk", chat: selectedChat || null, due: view === "today" ? daysFrom(0) : view === "upcoming" ? daysFrom(1) : null });
-      input.value = ""; fitEntry(input); notice("");
-      if (view === "desk") await refresh(); else update(list);
-      return true;
-    } catch (err) { notice(`Couldn't save: ${err}`); input.focus(); return false; }
-    finally { savingNew = null; input.readOnly = false; }
-  })();
-  return savingNew;
+  newTasks.submit({ mydesk: view === "desk", chat: selectedChat || null,
+    due: view === "today" ? daysFrom(0) : view === "upcoming" ? daysFrom(1) : null });
+  return newTasks.drained();
 }
-form.onsubmit = async (e) => {
+form.onsubmit = (e) => {
   e.preventDefault();
-  const title = input.value.trim();
-  if (!title) return closeNew();
-  await saveNewTask();
+  if (!input.value.trim()) return closeNew();
+  saveNewTask();
 };
 input.onkeydown = e => {
-  if (e.isComposing || e.keyCode === 229) return;
   if (e.key === "Enter") { e.preventDefault(); form.requestSubmit(); }
   if (e.key === "Escape") { e.preventDefault(); closeNew(); render(); }
 };
-input.onblur = async () => {
-  if (savingNew) return;
-  if (input.value.trim() && !await saveNewTask()) return;
-  closeNew(); render();
+input.onblur = () => {
+  if (form.hidden) return;
+  if (input.value.trim()) saveNewTask();
+  closeNew();
+  $("empty").hidden = !!$("open").querySelector(".task") || !!problem;
 };
 
 // ---- header tools ----
@@ -1432,8 +1608,7 @@ async function quitApp() {
 async function flushEdits() {
   try {
     if (editingId != null && !await finishEditing?.(true)) return false;
-    if (!form.hidden && input.value.trim()) await saveNewTask();
-    return form.hidden || !input.value.trim();
+    return await saveNewTask();
   } catch { return false; }
 }
 // Quitting (tray, menu, ⌘Q) waits for every window to say it saved. A window that couldn't save
@@ -1466,7 +1641,7 @@ if (document.body.classList.contains("own-titlebar")) {
   const syncMax = async () => {
     const on = !!(await win?.isMaximized?.().catch(() => false));
     document.body.classList.toggle("maximized", on);
-    $("win-max").setAttribute("aria-label", on ? "Restore" : "Maximize"); $("win-max").title = on ? "Restore" : "Maximize";
+    $("win-max").setAttribute("aria-label", on ? "Restore" : "Maximize");
   };
   win?.onResized?.(syncMax); syncMax();
 }
@@ -1752,7 +1927,7 @@ taskMenu.onclick = async e => {
 // color is kept on the task's line as @color(purple); the main window shows tasks the same.
 const COLORS = [["", "Theme color"], ["yellow", "Yellow"], ["green", "Green"], ["pink", "Pink"], ["purple", "Purple"], ["blue", "Blue"], ["gray", "Gray"]];
 for (const box of document.querySelectorAll(".swatches")) {
-  box.innerHTML = COLORS.map(([id, name]) => `<button type="button" class="swatch" role="menuitemradio" aria-checked="false" data-color="${id}" title="${name}" aria-label="${name}" style="--sw: var(${id ? `--sticky-${id}` : "--theme-note-surface"})"></button>`).join("");
+  box.innerHTML = COLORS.map(([id, name]) => `<button type="button" class="swatch" role="menuitemradio" aria-checked="false" data-color="${id}" aria-label="${name}" style="--sw: var(${id ? `--sticky-${id}` : "--theme-note-surface"})"></button>`).join("");
   box.onclick = async e => {
     const b = e.target.closest(".swatch");
     if (!b) return;
@@ -1849,8 +2024,7 @@ function openListIconMenu(name, anchor) {
   $("list-icon-agent").replaceChildren();
   if (agentInfo(originalAgent).icon) {
     const original = document.createElement("button");
-    original.title = `Use ${agentInfo(originalAgent).name} logo`;
-    original.setAttribute("aria-label", original.title);
+    original.setAttribute("aria-label", `Use ${agentInfo(originalAgent).name} logo`);
     original.setAttribute("aria-pressed", !Object.hasOwn(LIST_ICON_PATHS, listIcons[name]));
     original.appendChild(agentIcon(originalAgent));
     original.onclick = e => { e.stopPropagation(); saveListIcon(null); };
@@ -1859,7 +2033,6 @@ function openListIconMenu(name, anchor) {
   $("list-icon-options").replaceChildren(...Object.keys(LIST_ICON_PATHS).map(icon => {
     const button = document.createElement("button");
     button.setAttribute("aria-label", icon);
-    button.title = icon[0].toUpperCase() + icon.slice(1);
     button.setAttribute("aria-pressed", listIcons[name] === icon || (icon === "star" && !Object.hasOwn(LIST_ICON_PATHS, listIcons[name]) && !agentInfo(originalAgent).icon));
     button.appendChild(symbolIcon(icon));
     button.onclick = e => { e.stopPropagation(); saveListIcon(icon); };
@@ -1993,7 +2166,8 @@ function drawMonth() {
   const days = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
   for (let n = 1; n <= days; n++) {
     const s = ymd(new Date(month.getFullYear(), month.getMonth(), n));
-    const b = Object.assign(document.createElement("button"), { textContent: n, title: dueLong(s) });
+    const b = Object.assign(document.createElement("button"), { textContent: n });
+    b.setAttribute("aria-label", dueLong(s));
     b.dataset.date = s;
     b.classList.toggle("today", s === today);
     b.classList.toggle("past", s < today);

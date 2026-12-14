@@ -61,7 +61,8 @@
   }
 
   function show(el) {
-    if (!el.isConnected) return;
+    // A one-line editor can be shorter than the thumb, which would cover text.
+    if (!el.isConnected || el.matches('.edit-title, .edit-details')) return;
     const b = bar(el);
     place(el, b);
     clearTimeout(b.timer);

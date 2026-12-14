@@ -19,7 +19,7 @@ module.exports = async (browser, installMock, url, errors) => {
     assert.equal(await page.locator('#view, #view-menu').count(), 0);
     assert.equal(await page.locator('body').evaluate(el => el.classList.contains('own-titlebar')), true);
     assert.equal(await page.locator('header').evaluate(el => el.getBoundingClientRect().height), 44);
-    assert.equal(await page.locator('#sidebar-button').getAttribute('title'), 'Show sidebar');
+    assert.equal(await page.locator('#sidebar-button').getAttribute('aria-label'), 'Show sidebar');
     await page.mouse.move(0, 0);
     assert.equal(await page.locator('#app-menu img').isVisible(), true);
     assert.equal(await page.locator('#app-menu svg').isVisible(), false);
@@ -76,7 +76,7 @@ module.exports = async (browser, installMock, url, errors) => {
     // The sidebar button shows the sidebar (expanding a narrow window) and hides it again.
     await page.locator('#sidebar-button').click();
     await page.waitForFunction(() => testState.calls.some(c => c.cmd === 'ensure_sidebar_visible'));
-    assert.equal(await page.locator('#sidebar-button').getAttribute('title'), 'Hide sidebar');
+    assert.equal(await page.locator('#sidebar-button').getAttribute('aria-label'), 'Hide sidebar');
     await page.setViewportSize({ width: 900, height: 620 });
     await page.locator('#sidebar').waitFor();
     const icon = await page.locator('#sidebar-button svg').innerHTML();

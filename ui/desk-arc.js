@@ -118,7 +118,7 @@ class DeskArcPicker {
       handle.setAttribute("aria-valuemin", String(part === "end" ? this.start + 1 : 0));
       handle.setAttribute("aria-valuemax", String(part === "start" && this.duration != null ? end - 1 : part === "move" ? 1440 - (this.duration || 1) : part === "start" ? 1439 : 1440));
       handle.setAttribute("aria-valuenow", String(value)); handle.setAttribute("aria-valuetext", description);
-      handle.title = `${part === "move" ? "Move time block" : part === "start" ? "Start time" : "End time"}: ${description}. Arrow keys: quarter hours; Alt/Option: 1 minute.`;
+      handle.title = `${handle.getAttribute("aria-label")} (↑/↓ 15 min, ${/Mac/.test(navigator.platform) ? "⌥" : "Alt+"}↑/↓ 1 min)`;
     }
     this.clear.disabled = this.busy;
     this.retry.disabled = this.busy;

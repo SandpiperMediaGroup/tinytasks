@@ -181,8 +181,8 @@ class DeskController {
       marker.style.left = `${left}px`;
       marker.style.width = `${size}px`;
       marker.style.setProperty("--desk-lane", lane);
-      marker.title = `${task.title} · ${this.time(item.start)}${item.duration ? `, ${item.duration} min` : ""}`;
-      marker.setAttribute("aria-label", `Edit desk time: ${marker.title}`);
+      const label = `${task.title} · ${this.time(item.start)}${item.duration ? `, ${item.duration} min` : ""}`;
+      marker.setAttribute("aria-label", `Edit desk time: ${label}`);
       if (size >= 92) {
         const title = Object.assign(document.createElement("span"), { textContent: task.title });
         title.setAttribute("aria-hidden", "true");
@@ -209,7 +209,7 @@ class DeskController {
       const time = Object.assign(document.createElement("span"), { textContent: this.time(item.start) });
       const duration = Object.assign(document.createElement("span"), { className: "desk-duration", textContent: item.duration ? `, ${item.duration}m` : "" });
       button.append(time, duration);
-      button.title = baseline?.start && li.dataset.change === "changed" ? `Previously ${this.time(baseline.start)}${baseline.duration ? `, ${baseline.duration} min` : ""}` : "Edit desk time";
+      if (baseline?.start && li.dataset.change === "changed") button.setAttribute("aria-description", `Previously ${this.time(baseline.start)}${baseline.duration ? `, ${baseline.duration} min` : ""}`);
       button.setAttribute("aria-label", `Edit desk time for ${task.title}: ${this.time(item.start)}${item.duration ? `, ${item.duration} minutes` : ""}`);
       button.onclick = event => { event.stopPropagation(); this.openTime(task, item, button); };
       li.querySelector(".sub").prepend(button);
@@ -219,7 +219,7 @@ class DeskController {
     }
     // Review the arrangement as a whole before completing its tasks.
     li.querySelector(".check").disabled = !!this.state.proposal;
-    if (this.state.proposal) li.querySelector(".check").title = "Accept the arrangement before completing this task";
+    if (this.state.proposal) li.querySelector(".check").setAttribute("aria-description", "Accept the arrangement before completing this task");
   }
   contextItem(task) {
     const proposal = this.active && this.state?.proposal;

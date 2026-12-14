@@ -120,7 +120,9 @@ Drag the empty header space to move the window.
   Auto follows the computer’s appearance while keeping your selected palette. The choice saves automatically and updates open sticky notes on this computer.
   The About section credits Evan Olson and Sandpiper Media Group, links to this open-source repository,
   and offers a link to [try TimeCal](https://trytimecal.com).
-- **+** adds your own task, and so does **New task** at the top of the sidebar. The entry field wraps and grows as you type; Enter saves and Escape cancels. Subtask entry works the same way. Agents see those too.
+- **+** adds your own task, and so does **New task** at the top of the sidebar. The entry field wraps and grows as you type.
+  Press Enter and start typing the next task right away. Escape cancels only the current draft.
+  If a save fails while you’re typing the next task, click **Retry saving** to try again. Subtask entry works the same way. Agents see those too.
 - **Priority** (P0 to P3) and a **due date** can be set by you (flag and calendar in the task menu)
   or by the agent.
 - **My Desk** is today's arrangement of existing tasks. An agent can suggest a plan for you to

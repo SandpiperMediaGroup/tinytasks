@@ -59,6 +59,7 @@ pub fn run(background: bool) {
             launch::heartbeat();
             let identity_just_registered = notify::init(app.handle());
             crate::layers::init(app.handle());
+            crate::appicon::init(app.handle());
             crate::menu::install(app.handle())?;
             // Windows and Linux: the header is the title bar, with its own window buttons.
             #[cfg(not(target_os = "macos"))]

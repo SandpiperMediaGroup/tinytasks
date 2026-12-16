@@ -197,7 +197,7 @@ class DeskController {
       return marker;
     }));
     this.$("desk-track").style.setProperty("--desk-lanes", Math.max(1, laneEnds.length));
-    if (focusedId) (markers.querySelector(`[data-task-id="${focusedId}"]`) || this.$("view")).focus({ preventScroll: true });
+    if (focusedId) this.focus(markers.querySelector(`[data-task-id="${focusedId}"]`));
   }
   decorate(li, task, item) {
     li.classList.add("desk-task");
@@ -289,12 +289,18 @@ class DeskController {
     if (!await this.finishEditing() || sequence !== this.editorSequence) return;
     this.closeTime(false);
     this.editing = editing;
-    this.anchor = anchor?.isConnected ? anchor : document.querySelector(`.task[data-task-id="${task.id}"] > .line`) || this.$("view");
+    this.anchor = anchor?.isConnected ? anchor : document.querySelector(`.task[data-task-id="${task.id}"] > .line`) || this.$("desk-timeline");
     this.$("desk-time-heading").textContent = `Desk time for ${task.title}`;
     this.place(this.$("desk-time-dialog"), this.anchor);
     const suggested = Math.min(1425, Math.ceil(this.localMinute() / 15) * 15);
     this.arc.open(item, suggested, value => this.saveTime(value, editing), focusPart);
     this.positionTime();
+  }
+  /** Moves focus to target, or to the first task row when it's gone, or off the button that went away. */
+  focus(target) {
+    target ||= this.$("open").querySelector(".task > .line");
+    if (target) target.focus({ preventScroll: true });
+    else document.activeElement?.blur?.();
   }
   closeTime(focus = true) {
     if (this.$("desk-time-dialog").hidden) return;
@@ -303,10 +309,10 @@ class DeskController {
     this.timePreview = null;
     this.updateClock(true);
     this.$("desk-time-dialog").hidden = true;
-    if (focus) (document.querySelector(`.task[data-task-id="${id}"] .desk-time`) || document.querySelector(`.task[data-task-id="${id}"] > .line`) || this.$("view")).focus({ preventScroll: true });
+    if (focus) this.focus(document.querySelector(`.task[data-task-id="${id}"] .desk-time`) || document.querySelector(`.task[data-task-id="${id}"] > .line`));
   }
   positionTime() {
-    const anchor = this.anchor?.isConnected ? this.anchor : document.querySelector(`.task[data-task-id="${this.editing?.id}"] > .line`) || this.$("view");
+    const anchor = this.anchor?.isConnected ? this.anchor : document.querySelector(`.task[data-task-id="${this.editing?.id}"] > .line`) || this.$("desk-timeline");
     const rect = anchor.getBoundingClientRect(), panel = this.$("desk-time-dialog");
     panel.style.left = `${Math.max(8, Math.min(innerWidth - panel.offsetWidth - 8, rect.left))}px`;
     panel.style.right = "auto";
@@ -331,7 +337,7 @@ class DeskController {
     try {
       await this.invoke("review_desk", { date: this.state.date, proposalId: proposal.id, accept });
       await this.refresh();
-      this.$("view").focus();
+      this.focus();
     } catch (error) {
       await this.refresh();
       this.error = String(error);

@@ -3,6 +3,11 @@
 //! and the preview. Linux trays report no hover, so there the same tasks are listed at the
 //! top of the tray menu. Which list (or none) is chosen from the tray's right-click menu and
 //! saved per computer in `~/.tinytasks/tray-preview`.
+//!
+//! Windows doesn't always say when the pointer leaves the tray icon: the tray only reports
+//! moves, and a pointer that rests on the icon and then leaves in one step never sends a leave.
+//! So on Windows, while the pointer is on the icon or the preview is open, the cursor is also
+//! checked a few times a second, and the preview closes once it's away from both.
 
 use crate::store::{self, List};
 use serde::Serialize;
@@ -127,11 +132,18 @@ fn still(turn: u64) -> bool {
     HOVER.lock().map(|h| h.turn == turn).unwrap_or(false)
 }
 
-/// The pointer came onto the tray icon.
+/// The pointer came onto the tray icon, or moved over it.
 pub fn enter(app: &AppHandle, rect: (f64, f64, f64, f64)) {
     if !hovers() { return; }
-    if let Ok(mut h) = HOVER.lock() { h.icon = true; h.turn += 1; h.rect = Some(rect); }
+    let Ok(mut h) = HOVER.lock() else { return };
+    h.rect = Some(rect);
+    // Already on it: a move, which shouldn't hold back a preview that's about to open.
+    if h.icon { return; }
+    h.icon = true;
+    h.turn += 1;
+    drop(h);
     later(app, 350, |app, turn| { if still(turn) { show(app); } });
+    watch(app);
 }
 
 /// The pointer left the tray icon.
@@ -145,6 +157,66 @@ fn hide_later(app: &AppHandle) {
         let away = HOVER.lock().map(|h| !h.icon && !h.window).unwrap_or(true);
         if still(turn) && away { hide(app); }
     });
+}
+
+/// Checks where the cursor is every 100ms while the pointer is on the icon or the preview is
+/// open, standing in for the leave Windows sometimes doesn't send. Elsewhere the tray's own
+/// enter and leave are enough.
+fn watch(app: &AppHandle) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static WATCHING: AtomicBool = AtomicBool::new(false);
+    if !cfg!(windows) || WATCHING.swap(true, Ordering::SeqCst) { return; }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        loop {
+            std::thread::sleep(Duration::from_millis(100));
+            let (tx, rx) = std::sync::mpsc::channel();
+            let handle = app.clone();
+            if app.run_on_main_thread(move || { let _ = tx.send(check(&handle)); }).is_err() { break; }
+            if !rx.recv().unwrap_or(false) { break; }
+        }
+        WATCHING.store(false, Ordering::SeqCst);
+    });
+}
+
+/// Whether a point lies in a rectangle grown by `margin` on every side.
+fn within((px, py): (f64, f64), (x, y, w, h): (f64, f64, f64, f64), margin: f64) -> bool {
+    px >= x - margin && px < x + w + margin && py >= y - margin && py < y + h + margin
+}
+
+/// One look at the cursor: closes the preview once the pointer is away from the icon and the
+/// preview. Returns whether to keep watching.
+fn check(app: &AppHandle) -> bool {
+    let Ok(cursor) = app.cursor_position() else { return false };
+    let cursor = (cursor.x, cursor.y);
+    let preview = app.get_webview_window(LABEL).filter(|w| w.is_visible().unwrap_or(false));
+    let on_preview = preview.as_ref().is_some_and(|w| {
+        let (Ok(pos), Ok(size)) = (w.outer_position(), w.outer_size()) else { return false };
+        // The margin covers the gap between the icon and the preview.
+        let margin = 10.0 * w.scale_factor().unwrap_or(1.0);
+        within(cursor, (pos.x as f64, pos.y as f64, size.width as f64, size.height as f64), margin)
+    });
+    let Ok(mut h) = HOVER.lock() else { return false };
+    let on_icon = h.rect.is_some_and(|r| within(cursor, r, 0.0));
+    if on_icon || on_preview {
+        // Back over one of them after a leave was seen: keep it open.
+        if (on_icon && !h.icon) || (on_preview && !h.window) {
+            h.icon |= on_icon;
+            h.window |= on_preview;
+            h.turn += 1;
+        }
+        return true;
+    }
+    if h.icon || h.window {
+        h.icon = false;
+        h.window = false;
+        h.turn += 1;
+        drop(h);
+        hide_later(app);
+        return true;
+    }
+    // Away from both and nothing left open: stop until the next enter.
+    preview.is_some()
 }
 
 /// A click on the icon opens the window or the menu; the preview steps aside for either.
@@ -233,6 +305,15 @@ pub fn tray_preview_open(app: AppHandle, view: String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn within_grows_by_margin() {
+        let r = (100.0, 200.0, 24.0, 24.0);
+        assert!(within((100.0, 200.0), r, 0.0));
+        assert!(!within((124.0, 210.0), r, 0.0));
+        assert!(within((130.0, 190.0), r, 10.0));
+        assert!(!within((135.0, 210.0), r, 10.0));
+    }
 
     #[test]
     fn modes_round_trip() {

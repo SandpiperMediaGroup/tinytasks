@@ -135,9 +135,9 @@ module.exports = async (browser, installMock, url, errors) => {
     // Concurrent refresh and stale editor protection.
     await page.evaluate(async()=>{testState.delayListOnce=100;suggest();await new Promise(r=>setTimeout(r,20));testState.emit();});await page.locator('#desk-review').waitFor();await openTime(1);
     await page.evaluate(()=>{suggest();testState.desk.proposal.agent='Codex';testState.emit();});await page.locator('#desk-proposal-label').filter({hasText:'Codex'}).waitFor();await adjust('move','ArrowRight');await page.locator('#desk-time-error').waitFor();assert.ok((await page.locator('#desk-time-error').innerText()).includes('changed'));assert.equal(await page.evaluate(()=>testState.desk.proposal.items[0].start),'09:00');
-    await dismiss();await page.locator('#desk-decline').click();await page.locator('#desk-review').waitFor({state:'hidden'});
+    await dismiss();await page.locator('#desk-decline').click();await page.locator('#desk-review').waitFor({state:'hidden'});assert.equal(await page.locator('#desk-error').isHidden(),true,'Decline shows no error');
     await page.evaluate(()=>{suggest();testState.tasks.find(t=>t.id===1).done_at=Date.now()/1000;testState.emit();});await page.locator('#desk-error').waitFor();assert.equal(await page.locator('#desk-accept').isDisabled(),true);await page.locator('#desk-decline').click();await page.locator('#desk-review').waitFor({state:'hidden'});
-    await page.evaluate(()=>{testState.tasks.find(t=>t.id===1).done_at=null;suggest();});await page.locator('#desk-review').waitFor();await page.locator('#desk-accept').click();await page.locator('#desk-review').waitFor({state:'hidden'});assert.equal(await rows.count(),5);
+    await page.evaluate(()=>{testState.tasks.find(t=>t.id===1).done_at=null;suggest();});await page.locator('#desk-review').waitFor();await page.locator('#desk-accept').click();await page.locator('#desk-review').waitFor({state:'hidden'});assert.equal(await rows.count(),5);assert.equal(await page.locator('#desk-error').isHidden(),true,'Accept shows no error');
     // Preview the complete arc and its endpoints; a write failure is retryable.
     await openTime(2);await turn('start',-7.5);assert.deepEqual(await item(2),{start:'09:45',duration:60});
     await turn('end',7.5);assert.deepEqual(await item(2),{start:'09:45',duration:75});

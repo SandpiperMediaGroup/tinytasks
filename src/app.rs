@@ -109,7 +109,8 @@ pub fn run(background: bool) {
                         traypreview::hide(tray.app_handle());
                         if button == MouseButton::Left { show(tray.app_handle()); }
                     }
-                    TrayIconEvent::Enter { rect, .. } => {
+                    // Windows can miss an enter after a leave it never sent, so a move counts too.
+                    TrayIconEvent::Enter { rect, .. } | TrayIconEvent::Move { rect, .. } => {
                         let scale = tray.app_handle().primary_monitor().ok().flatten().map(|m| m.scale_factor()).unwrap_or(1.0);
                         let p = rect.position.to_physical::<f64>(scale);
                         let s = rect.size.to_physical::<f64>(scale);

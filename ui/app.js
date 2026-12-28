@@ -2254,6 +2254,7 @@ if (noteId == null) {
   checkRelease();
   setInterval(checkRelease, 60 * 60 * 1000);
   window.addEventListener("focus", checkRelease);
+  starCard.start({ name: "TinyTasks", notice });
 }
 
 let expansionSequence = 0;

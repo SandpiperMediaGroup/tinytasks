@@ -12,6 +12,7 @@ mod fsutil;
 mod layers;
 mod merge;
 mod stacks;
+mod starcard;
 mod startup;
 mod stickies;
 mod store;

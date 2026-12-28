@@ -69,6 +69,10 @@ shortcut guide, creator credits, and links to this repository and TimeCal.
 | --- | --- |
 | ![Separate Settings window with appearance modes, five themes, and About](docs/screenshots/settings.png) | ![Solarized sticky note with sample ordered subtasks](docs/screenshots/sticky-note.png) |
 
+After you've used TinyTasks for a few days, a small card in the corner asks once whether you'd like to star it
+on GitHub. **Later** brings it back one more time; starring or closing it means it never comes back.
+What it remembers stays on your computer.
+
 ### Compact controls
 
 Group and order your list, choose which properties appear, and open task actions from **⋯**
@@ -309,7 +313,7 @@ parent link is recovered as an ordinary task so it cannot disappear from the lis
 validation and review. After `cargo build`,
 run `python3 scripts/mcp-smoke.py` and `python3 scripts/agent-workflow-smoke.py` for the real agent protocol with temporary task/state folders. Set `TINYTASKS_SMOKE_BINARY` to check an exact packaged executable.
 With Playwright installed, `node scripts/ui-smoke.cjs` exercises the UI with a mocked desktop
-bridge; `node scripts/tray-preview-smoke.cjs` checks the tray preview page. `PLAYWRIGHT_MODULE` and `PLAYWRIGHT_CHROMIUM_EXECUTABLE` may point to an existing install.
+bridge; `node scripts/tray-preview-smoke.cjs` checks the tray preview page and `node scripts/star-smoke.cjs` the "Star on GitHub" card. `PLAYWRIGHT_MODULE` and `PLAYWRIGHT_CHROMIUM_EXECUTABLE` may point to an existing install.
 `TINYTASKS_DATA_DIR` overrides the local settings/lock folder for isolated development checks.
 
 `node scripts/docs-screenshots.cjs` refreshes the README previews from the current UI using fictional

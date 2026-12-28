@@ -44,7 +44,7 @@ pub fn run(background: bool) {
             get_show_tray, set_show_tray, crate::startup::get_open_at_start, crate::startup::set_open_at_start,
             get_empty_list_cleanup, archive_empty_lists, get_task_questions, submit_question_response,
             list, add_task, edit_task, set_done, set_priority, set_color, set_due, set_desk, delete_task, open_link, open_detail_link, open_note,
-            location, pick_folder, open_file, list_note, add_subtask, set_subtask_mode, reorder_subtasks, reorder_tasks, close_note, open_about_link, crate::selfupdate::install_update, crate::otherapps::other_apps, crate::otherapps::open_other_app,
+            location, pick_folder, open_file, list_note, add_subtask, set_subtask_mode, reorder_subtasks, reorder_tasks, close_note, open_about_link, star_card_due, star_card_close, crate::selfupdate::install_update, crate::otherapps::other_apps, crate::otherapps::open_other_app,
             open_settings, close_settings, open_basics, close_basics, list_chats, create_list, rename_list, archive_list, delete_list,
             ensure_sidebar_visible, app_info, check_for_updates, get_desk, review_desk, edit_desk_time, add_to_desk, set_work_hours, desk_haptic,
             crate::menu::sync_menu, crate::menu::show_app_menu, crate::menu::quit_app,
@@ -829,6 +829,19 @@ fn open_link(id: i64) -> Res<()> {
         return Err(format!("Won't open {scheme}: links"));
     }
     open::that_detached(link).map_err(|e| e.to_string())
+}
+
+/// The main window asks now and then whether to show its "Star on GitHub" card.
+#[tauri::command]
+fn star_card_due(window: tauri::WebviewWindow) -> Res<bool> {
+    if window.label() != "main" { return Ok(false); }
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_err(|e| e.to_string())?;
+    crate::starcard::due(&crate::store::data_dir().join("star-card.json"), now.as_secs() as i64)
+}
+
+#[tauri::command]
+fn star_card_close() -> Res<()> {
+    crate::starcard::close(&crate::store::data_dir().join("star-card.json"))
 }
 
 #[tauri::command]
